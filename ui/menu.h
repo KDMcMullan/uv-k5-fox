@@ -158,7 +158,16 @@ enum
     MENU_F2SHRT,
     MENU_F2LONG,
     MENU_MLONG,
-    MENU_BATTYP
+    MENU_BATTYP,
+#ifdef ENABLE_FOX
+    MENU_FOX,
+    MENU_FOX_TIME,
+    MENU_FOX_RAND,
+    MENU_FOX_WPM,
+    MENU_FOX_TONE,
+    MENU_FOX_CALL,
+    MENU_FOX_MSG,
+#endif
 };
 
 extern const uint8_t FIRST_HIDDEN_MENU_ITEM;
@@ -224,8 +233,8 @@ extern uint8_t           gMenuCursor;
 
 extern int32_t           gSubMenuSelection;
                          
-extern char              edit_original[17];
-extern char              edit[17];
+extern char              edit_original[21];
+extern char              edit[21];
 extern int               edit_index;
 
 void UI_DisplayMenu(void);

@@ -19,6 +19,9 @@
 
 #include "../app/dtmf.h"
 #include "../app/menu.h"
+#ifdef ENABLE_FOX
+    #include "../app/fox.h"
+#endif
 #include "../bitmaps.h"
 #include "../board.h"
 #include "../dcs.h"
@@ -163,6 +166,15 @@ const t_menu_item MenuList[] =
 #ifdef ENABLE_NOAA
     {"SetNWR",      MENU_NOAA_S    },
 #endif
+#endif
+#ifdef ENABLE_FOX
+    {"Fox",         MENU_FOX           },
+    {"fTime",       MENU_FOX_TIME      },
+    {"fRand",       MENU_FOX_RAND      },
+    {"foxWPM",      MENU_FOX_WPM       },
+    {"fTone",       MENU_FOX_TONE      },
+    {"fCall",       MENU_FOX_CALL      },
+    {"foxMsg",      MENU_FOX_MSG       },
 #endif
     // hidden menu items from here on
     // enabled if pressing both the PTT and upper side button at power-on
@@ -489,8 +501,8 @@ uint8_t UI_MENU_GetMenuIdx(uint8_t id)
 int32_t gSubMenuSelection;
 
 // edit box
-char    edit_original[17]; // a copy of the text before editing so that we can easily test for changes/difference
-char    edit[17];
+char    edit_original[21]; // a copy of the text before editing so that we can easily test for changes/difference
+char    edit[21];
 int     edit_index;
 
 void UI_DisplayMenu(void)
@@ -871,6 +883,55 @@ void UI_DisplayMenu(void)
             already_printed = true;
             break;
         }
+
+#ifdef ENABLE_FOX
+        case MENU_FOX:
+            strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection ? 1 : 0]);
+            break;
+        case MENU_FOX_TIME:
+            sprintf(String, "%ds", gSubMenuSelection);
+            break;
+        case MENU_FOX_RAND:
+            if (gSubMenuSelection == 0)
+                strcpy(String, gSubMenu_OFF_ON[0]);
+            else
+                sprintf(String, "0-%ds", gSubMenuSelection);
+            break;
+        case MENU_FOX_WPM:
+            sprintf(String, "%dWPM", gSubMenuSelection);
+            break;
+        case MENU_FOX_TONE:
+            sprintf(String, "%dHz", gSubMenuSelection);
+            break;
+        case MENU_FOX_CALL:
+        case MENU_FOX_MSG:
+        {   // 10 characters per line, cursor shown by inverting the character cell
+            const bool  editing = gIsInSubMenu && edit_index >= 0;
+            const char *t = editing ? edit : (UI_MENU_GetCurrentMenuId() == MENU_FOX_CALL ? gFox.callsign : gFox.message);
+            char line[11];
+            for (unsigned int row = 0; row < 2; row++)
+            {
+                memset(line, 0, sizeof(line));
+                if (strlen(t) > row * 10)
+                    strncpy(line, t + row * 10, 10);
+                UI_PrintString(line, menu_item_x1, 0, 1 + row * 2, 8);
+            }
+            if (!editing && t[0] == 0)
+                UI_PrintString("--", menu_item_x1, 0, 1, 8);
+            if (editing && edit_index < (int)strlen(edit))
+            {
+                const unsigned int x = menu_item_x1 + 8 * (edit_index % 10);
+                const unsigned int l = 1 + 2 * (edit_index / 10);
+                for (unsigned int k = 0; k < 8; k++)
+                {
+                    gFrameBuffer[l][x + k]     ^= 0xFF;
+                    gFrameBuffer[l + 1][x + k] ^= 0xFF;
+                }
+            }
+            already_printed = true;
+            break;
+        }
+#endif
 
         case MENU_SAVE:
             sprintf(String, gSubMenuSelection == 0 ? gSubMenu_OFF_ON[0] : "1:%u", gSubMenuSelection);
@@ -1334,6 +1395,10 @@ void UI_DisplayMenu(void)
     if ((UI_MENU_GetCurrentMenuId() == MENU_RESET    ||
          UI_MENU_GetCurrentMenuId() == MENU_MEM_CH   ||
          UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME ||
+#ifdef ENABLE_FOX
+         UI_MENU_GetCurrentMenuId() == MENU_FOX_CALL ||
+         UI_MENU_GetCurrentMenuId() == MENU_FOX_MSG ||
+#endif
          UI_MENU_GetCurrentMenuId() == MENU_DEL_CH) && gAskForConfirmation)
     {   // display confirmation
         char *pPrintStr = (gAskForConfirmation == 1) ? "SURE?" : "WAIT!";

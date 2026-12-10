@@ -35,6 +35,9 @@
 #include "ui/helper.h"
 #include "ui/inputbox.h"
 #include "ui/main.h"
+#ifdef ENABLE_FOX
+    #include "app/fox.h"
+#endif
 #include "ui/ui.h"
 #include "audio.h"
 
@@ -1510,6 +1513,15 @@ void UI_DisplayMain(void)
     //#ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
     //}
     //#endif
+#endif
+
+#ifdef ENABLE_FOX
+    if (gFox.enabled)
+    {   // fox countdown replaces the bottom line
+        memset(gFrameBuffer[6], 0, LCD_WIDTH);
+        sprintf(String, "FOX NEXT TX %us", FOX_SecondsToGo());
+        UI_PrintStringSmallBold(String, 0, LCD_WIDTH - 1, 6);
+    }
 #endif
 
     ST7565_BlitFullScreen();
