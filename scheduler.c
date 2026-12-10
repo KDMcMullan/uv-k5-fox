@@ -15,6 +15,9 @@
  */
 
 #include "app/chFrScanner.h"
+#ifdef ENABLE_FOX
+    #include "app/fox.h"
+#endif
 #ifdef ENABLE_FMRADIO
     #include "app/fm.h"
 #endif
@@ -52,6 +55,10 @@ void SystickHandler(void)
     gGlobalSysTickCounter++;
     
     gNextTimeslice = true;
+
+#ifdef ENABLE_FOX
+    gFoxTick++;
+#endif
 
     if ((gGlobalSysTickCounter % 50) == 0) {
         gNextTimeslice_500ms = true;

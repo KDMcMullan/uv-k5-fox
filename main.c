@@ -22,6 +22,9 @@
     #include "am_fix.h"
 #endif
 
+#ifdef ENABLE_FOX
+    #include "app/fox.h"
+#endif
 #include "audio.h"
 #include "board.h"
 #include "misc.h"
@@ -179,6 +182,10 @@ void Main(void)
             gSubMenuSelection = gSetting_F_LOCK;
         #endif
     }
+
+#ifdef ENABLE_FOX
+    FOX_Init();
+#endif
 
     // count the number of menu items
     gMenuListCount = 0;

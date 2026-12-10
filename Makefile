@@ -45,6 +45,7 @@ ENABLE_SCAN_RANGES              ?= 1
 
 # Thank you @markusb
 ENABLE_REGA                     ?= 0
+ENABLE_FOX                      ?= 1
 # Thank you @reppad
 ENABLE_EXTRA_UART_CMD           ?= 0
 
@@ -152,6 +153,9 @@ OBJS += app/dtmf.o
 ifeq ($(ENABLE_REGA),1)
 	OBJS += app/rega.o
 endif
+ifeq ($(ENABLE_FOX),1)
+	OBJS += app/fox.o
+endif
 ifeq ($(ENABLE_FLASHLIGHT),1)
 	OBJS += app/flashlight.o
 endif
@@ -247,7 +251,7 @@ ifeq ($(ENABLE_FEAT_F4HWN),1)
 	VERSION_STRING_1 ?= v0.22
 
 	AUTHOR_STRING_2 ?= F4HWN
-	VERSION_STRING_2 ?= v4.3
+	VERSION_STRING_2 ?= v4.4
 
 	EDITION_STRING ?= Custom
 
@@ -428,6 +432,9 @@ ifeq ($(ENABLE_DTMF_CALLING),1)
 endif
 ifeq ($(ENABLE_REGA),1)
 	CFLAGS  += -DENABLE_REGA
+endif
+ifeq ($(ENABLE_FOX),1)
+	CFLAGS  += -DENABLE_FOX
 endif
 ifeq ($(ENABLE_AGC_SHOW_DATA),1)
 	CFLAGS  += -DENABLE_AGC_SHOW_DATA
