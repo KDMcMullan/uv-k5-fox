@@ -1,8 +1,9 @@
 name: Build Firmware
 
 on:
-  push:
-    branches: [ main ]
+#  push:
+#    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -10,15 +11,28 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+
+    - name: Install ARM toolchain
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi python3-pip
+        pip3 install --break-system-packages crcmod || pip3 install crcmod
+        arm-none-eabi-gcc --version
 
     - name: Compile firmware
+      run: make EDITION_STRING=Custom
+
+    - name: Report size
       run: |
-        chmod +x compile-with-docker.sh
-        ./compile-with-docker.sh
+        arm-none-eabi-size f4hwn
+        ls -l *.bin *.packed.bin
 
     - name: Upload firmware artifact
       uses: actions/upload-artifact@v4
       with:
         name: firmware-artifact
-        path: compiled-firmware/f4hwn.packed.bin
+        path: |
+          f4hwn.packed.bin
+          f4hwn.bin
+        if-no-files-found: error
