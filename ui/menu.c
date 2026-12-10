@@ -17,1516 +17,1395 @@
  */
 
 #include <string.h>
-#include <stdlib.h>  // abs()
+#include <stdlib.h>
 
-#include "app/chFrScanner.h"
-#include "app/dtmf.h"
-#ifdef ENABLE_AM_FIX
-    #include "am_fix.h"
-#endif
-#include "bitmaps.h"
-#include "board.h"
-#include "driver/bk4819.h"
-#include "driver/st7565.h"
-#include "external/printf/printf.h"
-#include "functions.h"
-#include "helper/battery.h"
-#include "misc.h"
-#include "radio.h"
-#include "settings.h"
-#include "ui/helper.h"
-#include "ui/inputbox.h"
-#include "ui/main.h"
+#include "../app/dtmf.h"
+#include "../app/menu.h"
 #ifdef ENABLE_FOX
-    #include "app/fox.h"
+    #include "../app/fox.h"
 #endif
-#include "ui/ui.h"
-#include "audio.h"
-
+#include "../bitmaps.h"
+#include "../board.h"
+#include "../dcs.h"
+#include "../driver/backlight.h"
+#include "../driver/bk4819.h"
+#include "../driver/eeprom.h"
+#include "../driver/st7565.h"
+#include "../external/printf/printf.h"
+#include "../frequencies.h"
+#include "../helper/battery.h"
+#include "../misc.h"
+#include "../settings.h"
 #ifdef ENABLE_FEAT_F4HWN
-    #include "driver/system.h"
+    #include "../version.h"
 #endif
+#include "helper.h"
+#include "inputbox.h"
+#include "menu.h"
+#include "ui.h"
 
-center_line_t center_line = CENTER_LINE_NONE;
 
+const t_menu_item MenuList[] =
+{
+//   text,          menu ID
+    {"Step",        MENU_STEP          },
+    {"Power",       MENU_TXP           }, // was "TXP"
+    {"RxDCS",       MENU_R_DCS         }, // was "R_DCS"
+    {"RxCTCS",      MENU_R_CTCS        }, // was "R_CTCS"
+    {"TxDCS",       MENU_T_DCS         }, // was "T_DCS"
+    {"TxCTCS",      MENU_T_CTCS        }, // was "T_CTCS"
+    {"TxODir",      MENU_SFT_D         }, // was "SFT_D"
+    {"TxOffs",      MENU_OFFSET        }, // was "OFFSET"
+    {"W/N",         MENU_W_N           },
+#ifndef ENABLE_FEAT_F4HWN
+    {"Scramb",      MENU_SCR           }, // was "SCR"
+#endif
+    {"BusyCL",      MENU_BCL           }, // was "BCL"
+    {"Compnd",      MENU_COMPAND       },
+    {"Mode",        MENU_AM            }, // was "AM"
 #ifdef ENABLE_FEAT_F4HWN
-    static int8_t RxBlink;
-    static int8_t RxBlinkLed = 0;
-    static int8_t RxBlinkLedCounter;
-    static int8_t RxLine;
-    static uint32_t RxOnVfofrequency;
-
-    bool isMainOnlyInputDTMF = false;
-
-    static bool isMainOnly()
-    {
-        return (gEeprom.DUAL_WATCH == DUAL_WATCH_OFF) && (gEeprom.CROSS_BAND_RX_TX == CROSS_BAND_OFF);
-    }
+    {"TXLock",      MENU_TX_LOCK       }, 
 #endif
+    {"ScAdd1",      MENU_S_ADD1        },
+    {"ScAdd2",      MENU_S_ADD2        },
+    {"ScAdd3",      MENU_S_ADD3        },
+    {"ChSave",      MENU_MEM_CH        }, // was "MEM-CH"
+    {"ChDele",      MENU_DEL_CH        }, // was "DEL-CH"
+    {"ChName",      MENU_MEM_NAME      },
 
-const int8_t dBmCorrTable[7] = {
-            -15, // band 1
-            -25, // band 2
-            -20, // band 3
-            -4, // band 4
-            -7, // band 5
-            -6, // band 6
-             -1  // band 7
-        };
+    {"SList",       MENU_S_LIST        },
+    {"SList1",      MENU_SLIST1        },
+    {"SList2",      MENU_SLIST2        },
+    {"SList3",      MENU_SLIST3        },
+    {"ScnRev",      MENU_SC_REV        },
+#ifndef ENABLE_FEAT_F4HWN
+    #ifdef ENABLE_NOAA
+        {"NOAA-S",      MENU_NOAA_S    },
+    #endif
+#endif
+    {"F1Shrt",      MENU_F1SHRT        },
+    {"F1Long",      MENU_F1LONG        },
+    {"F2Shrt",      MENU_F2SHRT        },
+    {"F2Long",      MENU_F2LONG        },
+    {"M Long",      MENU_MLONG         },
 
-const char *VfoStateStr[] = {
-       [VFO_STATE_NORMAL]="",
-       [VFO_STATE_BUSY]="BUSY",
-       [VFO_STATE_BAT_LOW]="BAT LOW",
-       [VFO_STATE_TX_DISABLE]="TX DISABLE",
-       [VFO_STATE_TIMEOUT]="TIMEOUT",
-       [VFO_STATE_ALARM]="ALARM",
-       [VFO_STATE_VOLTAGE_HIGH]="VOLT HIGH"
+    {"KeyLck",      MENU_AUTOLK        }, // was "AUTOLk"
+    {"TxTOut",      MENU_TOT           }, // was "TOT"
+    {"BatSav",      MENU_SAVE          }, // was "SAVE"
+    {"BatTxt",      MENU_BAT_TXT       },
+    {"Mic",         MENU_MIC           },
+    {"MicBar",      MENU_MIC_BAR       },
+    {"ChDisp",      MENU_MDF           }, // was "MDF"
+    {"POnMsg",      MENU_PONMSG        },
+    {"BLTime",      MENU_ABR           }, // was "ABR"
+    {"BLMin",       MENU_ABR_MIN       },
+    {"BLMax",       MENU_ABR_MAX       },
+    {"BLTxRx",      MENU_ABR_ON_TX_RX  },
+    {"Beep",        MENU_BEEP          },
+#ifdef ENABLE_VOICE
+    {"Voice",       MENU_VOICE         },
+#endif
+    {"Roger",       MENU_ROGER         },
+    {"STE",         MENU_STE           },
+    {"RP STE",      MENU_RP_STE        },
+    {"1 Call",      MENU_1_CALL        },
+#ifdef ENABLE_ALARM
+    {"AlarmT",      MENU_AL_MOD        },
+#endif
+#ifdef ENABLE_DTMF_CALLING
+    {"ANI ID",      MENU_ANI_ID        },
+#endif
+    {"UPCode",      MENU_UPCODE        },
+    {"DWCode",      MENU_DWCODE        },
+    {"PTT ID",      MENU_PTT_ID        },
+    {"D ST",        MENU_D_ST          },
+#ifdef ENABLE_DTMF_CALLING
+    {"D Resp",      MENU_D_RSP         },
+    {"D Hold",      MENU_D_HOLD        },
+#endif
+    {"D Prel",      MENU_D_PRE         },
+#ifdef ENABLE_DTMF_CALLING
+    {"D Decd",      MENU_D_DCD         },
+    {"D List",      MENU_D_LIST        },
+#endif
+    {"D Live",      MENU_D_LIVE_DEC    }, // live DTMF decoder
+#ifndef ENABLE_FEAT_F4HWN
+    #ifdef ENABLE_AM_FIX
+        {"AM Fix",      MENU_AM_FIX        },
+    #endif
+#endif
+    {"VOX",         MENU_VOX           },
+#ifdef ENABLE_FEAT_F4HWN
+    {"SysInf",      MENU_VOL           }, // was "VOL"
+#else
+    {"BatVol",      MENU_VOL           }, // was "VOL"
+#endif
+    {"RxMode",      MENU_TDR           },
+    {"Sql",         MENU_SQL           },
+#ifdef ENABLE_FEAT_F4HWN
+    {"SetPwr",      MENU_SET_PWR       },
+    {"SetPTT",      MENU_SET_PTT       },
+    {"SetTOT",      MENU_SET_TOT       },
+    {"SetEOT",      MENU_SET_EOT       },
+    {"SetCtr",      MENU_SET_CTR       },
+    {"SetInv",      MENU_SET_INV       },
+    {"SetLck",      MENU_SET_LCK       },
+    {"SetMet",      MENU_SET_MET       },
+    {"SetGUI",      MENU_SET_GUI       },
+    {"SetTmr",      MENU_SET_TMR       },
+#ifdef ENABLE_FEAT_F4HWN_SLEEP
+    {"SetOff",       MENU_SET_OFF      },
+#endif
+#ifdef ENABLE_FEAT_F4HWN_NARROWER
+    {"SetNFM",      MENU_SET_NFM       },
+#endif
+#ifdef ENABLE_FEAT_F4HWN_VOL
+    {"SetVol",      MENU_SET_VOL       },
+#endif
+#ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
+    {"SetKey",      MENU_SET_KEY       },
+#endif
+#ifdef ENABLE_NOAA
+    {"SetNWR",      MENU_NOAA_S    },
+#endif
+#endif
+#ifdef ENABLE_FOX
+    {"Fox",         MENU_FOX           },
+    {"fTime",       MENU_FOX_TIME      },
+    {"fRand",       MENU_FOX_RAND      },
+    {"foxWPM",      MENU_FOX_WPM       },
+    {"fTone",       MENU_FOX_TONE      },
+    {"fCall",       MENU_FOX_CALL      },
+    {"foxMsg",      MENU_FOX_MSG       },
+#endif
+    // hidden menu items from here on
+    // enabled if pressing both the PTT and upper side button at power-on
+    {"F Lock",      MENU_F_LOCK        },
+#ifndef ENABLE_FEAT_F4HWN
+    {"Tx 200",      MENU_200TX         }, // was "200TX"
+    {"Tx 350",      MENU_350TX         }, // was "350TX"
+    {"Tx 500",      MENU_500TX         }, // was "500TX"
+#endif
+    {"350 En",      MENU_350EN         }, // was "350EN"
+#ifndef ENABLE_FEAT_F4HWN
+    {"ScraEn",      MENU_SCREN         }, // was "SCREN"
+#endif
+#ifdef ENABLE_F_CAL_MENU
+    {"FrCali",      MENU_F_CALI        }, // reference xtal calibration
+#endif
+    {"BatCal",      MENU_BATCAL        }, // battery voltage calibration
+    {"BatTyp",      MENU_BATTYP        }, // battery type 1600/2200mAh
+    {"Reset",       MENU_RESET         }, // might be better to move this to the hidden menu items ?
+
+    {"",                              0xff               }  // end of list - DO NOT delete or move this this
 };
 
-// ***************************************************************************
+const uint8_t FIRST_HIDDEN_MENU_ITEM = MENU_F_LOCK;
 
-static void DrawSmallAntennaAndBars(uint8_t *p, unsigned int level)
+const char gSubMenu_TXP[][6] =
 {
-    if(level>6)
-        level = 6;
+    "USER",
+    "LOW 1",
+    "LOW 2",
+    "LOW 3",
+    "LOW 4",
+    "LOW 5",
+    "MID",
+    "HIGH"
+};
 
-    memcpy(p, BITMAP_Antenna, ARRAY_SIZE(BITMAP_Antenna));
-
-    for(uint8_t i = 1; i <= level; i++) {
-        char bar = (0xff << (6-i)) & 0x7F;
-        memset(p + 2 + i*3, bar, 2);
-    }
-}
-#if defined ENABLE_AUDIO_BAR || defined ENABLE_RSSI_BAR
-
-static void DrawLevelBar(uint8_t xpos, uint8_t line, uint8_t level, uint8_t bars)
+const char gSubMenu_SFT_D[][4] =
 {
-#ifndef ENABLE_FEAT_F4HWN
-    const char hollowBar[] = {
-        0b01111111,
-        0b01000001,
-        0b01000001,
-        0b01111111
+    "OFF",
+    "+",
+    "-"
+};
+
+const char gSubMenu_W_N[][7] =
+{
+    "WIDE",
+    "NARROW"
+};
+
+const char gSubMenu_OFF_ON[][4] =
+{
+    "OFF",
+    "ON"
+};
+
+const char gSubMenu_NA[4] =
+{
+    "N/A"
+};
+
+const char* const gSubMenu_RXMode[] =
+{
+    "MAIN\nONLY",       // TX and RX on main only
+    "DUAL RX\nRESPOND", // Watch both and respond
+    "CROSS\nBAND",      // TX on main, RX on secondary
+    "MAIN TX\nDUAL RX"  // always TX on main, but RX on both
+};
+
+#ifdef ENABLE_VOICE
+    const char gSubMenu_VOICE[][4] =
+    {
+        "OFF",
+        "CHI",
+        "ENG"
     };
 #endif
-    
-    uint8_t *p_line = gFrameBuffer[line];
-    level = MIN(level, bars);
 
-    for(uint8_t i = 0; i < level; i++) {
-#ifdef ENABLE_FEAT_F4HWN
-        if(gSetting_set_met)
-        {
-            const char hollowBar[] = {
-                0b01111111,
-                0b01000001,
-                0b01000001,
-                0b01111111
-            };
-
-            if(i < bars - 4) {
-                for(uint8_t j = 0; j < 4; j++)
-                    p_line[xpos + i * 5 + j] = (~(0x7F >> (i + 1))) & 0x7F;
-            }
-            else {
-                memcpy(p_line + (xpos + i * 5), &hollowBar, ARRAY_SIZE(hollowBar));
-            }
-        }
-        else
-        {
-            const char hollowBar[] = {
-                0b00111110,
-                0b00100010,
-                0b00100010,
-                0b00111110
-            };
-
-            const char simpleBar[] = {
-                0b00111110,
-                0b00111110,
-                0b00111110,
-                0b00111110
-            };
-
-            if(i < bars - 4) {
-                memcpy(p_line + (xpos + i * 5), &simpleBar, ARRAY_SIZE(simpleBar));
-            }
-            else {
-                memcpy(p_line + (xpos + i * 5), &hollowBar, ARRAY_SIZE(hollowBar));
-            }
-        }
-#else
-        if(i < bars - 4) {
-            for(uint8_t j = 0; j < 4; j++)
-                p_line[xpos + i * 5 + j] = (~(0x7F >> (i+1))) & 0x7F;
-        }
-        else {
-            memcpy(p_line + (xpos + i * 5), &hollowBar, ARRAY_SIZE(hollowBar));
-        }
-#endif
-    }
-}
-#endif
-
-#ifdef ENABLE_AUDIO_BAR
-
-// Approximation of a logarithmic scale using integer arithmetic
-uint8_t log2_approx(unsigned int value) {
-    uint8_t log = 0;
-    while (value >>= 1) {
-        log++;
-    }
-    return log;
-}
-
-void UI_DisplayAudioBar(void)
+const char* const gSubMenu_MDF[] =
 {
-    if (gSetting_mic_bar)
-    {
-        if(gLowBattery && !gLowBatteryConfirmed)
-            return;
+    "FREQ",
+    "CHANNEL\nNUMBER",
+    "NAME",
+    "NAME\n+\nFREQ"
+};
 
-#ifdef ENABLE_FEAT_F4HWN
-        RxBlinkLed = 0;
-        RxBlinkLedCounter = 0;
-        BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
-        unsigned int line;
-        if (isMainOnly())
-        {
-            line = 5;
-        }
-        else
-        {
-            line = 3;
-        }
-#else
-        const unsigned int line = 3;
+#ifdef ENABLE_ALARM
+    const char gSubMenu_AL_MOD[][5] =
+    {
+        "SITE",
+        "TONE"
+    };
 #endif
 
-        if (gCurrentFunction != FUNCTION_TRANSMIT ||
-            gScreenToDisplay != DISPLAY_MAIN
 #ifdef ENABLE_DTMF_CALLING
-            || gDTMF_CallState != DTMF_CALL_STATE_NONE
-#endif
-            )
-        {
-            return;  // screen is in use
-        }
-
-#if defined(ENABLE_ALARM) || defined(ENABLE_TX1750)
-        if (gAlarmState != ALARM_STATE_OFF)
-            return;
-#endif
-        static uint8_t barsOld = 0;
-        const uint8_t thresold = 18; // arbitrary thresold
-        //const uint8_t barsList[] = {0, 0, 0, 1, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25, 25};
-        const uint8_t barsList[] = {0, 0, 0, 1, 2, 3, 5, 7, 9, 12, 15, 18, 21, 25, 25, 25};
-        uint8_t logLevel;
-        uint8_t bars;
-
-        unsigned int voiceLevel  = BK4819_GetVoiceAmplitudeOut();  // 15:0
-
-        voiceLevel = (voiceLevel >= thresold) ? (voiceLevel - thresold) : 0;
-        logLevel = log2_approx(MIN(voiceLevel * 16, 32768u) + 1);
-        bars = barsList[logLevel];
-        barsOld = (barsOld - bars > 1) ? (barsOld - 1) : bars;
-
-        uint8_t *p_line = gFrameBuffer[line];
-        memset(p_line, 0, LCD_WIDTH);
-
-        DrawLevelBar(2, line, barsOld, 25);
-
-        if (gCurrentFunction == FUNCTION_TRANSMIT)
-            ST7565_BlitFullScreen();
-    }
-}
-#endif
-
-void DisplayRSSIBar(const bool now)
+const char gSubMenu_D_RSP[][11] =
 {
-#if defined(ENABLE_RSSI_BAR)
-
-    const unsigned int txt_width    = 7 * 8;                 // 8 text chars
-    const unsigned int bar_x        = 2 + txt_width + 4;     // X coord of bar graph
-
-#ifdef ENABLE_FEAT_F4HWN
-    /*
-    const char empty[] = {
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-    };
-    */
-
-    unsigned int line;
-    if (isMainOnly())
-    {
-        line = 5;
-    }
-    else
-    {
-        line = 3;
-    }
-
-    //char rx[4];
-    //sprintf(String, "%d", RxBlink);
-    //UI_PrintStringSmallBold(String, 80, 0, RxLine);
-
-    if(RxLine >= 0 && center_line != CENTER_LINE_IN_USE)
-    {
-        if (RxBlink == 0 || RxBlink == 1) {
-            UI_PrintStringSmallBold("RX", 8, 0, RxLine);
-            if (RxBlink == 1) RxBlink = 2;
-        } else {
-            for (uint8_t i = 8; i < 24; i++)
-            {
-                gFrameBuffer[RxLine][i] = 0x00;
-            }
-            RxBlink = 1;
-        }
-        ST7565_BlitLine(RxLine);
-    }
-#else
-    const unsigned int line = 3;
+    "DO\nNOTHING",
+    "RING",
+    "REPLY",
+    "BOTH"
+};
 #endif
-    uint8_t           *p_line        = gFrameBuffer[line];
-    char               str[16];
+
+const char* const gSubMenu_PTT_ID[] =
+{
+    "OFF",
+    "UP CODE",
+    "DOWN CODE",
+    "UP+DOWN\nCODE",
+    "APOLLO\nQUINDAR"
+};
+
+const char gSubMenu_PONMSG[][8] =
+{
+#ifdef ENABLE_FEAT_F4HWN
+    "ALL",
+    "SOUND",
+#else
+    "FULL",
+#endif
+    "MESSAGE",
+    "VOLTAGE",
+    "NONE"
+};
+
+const char gSubMenu_ROGER[][6] =
+{
+    "OFF",
+    "ROGER",
+    "MDC"
+};
+
+const char gSubMenu_RESET[][4] =
+{
+    "VFO",
+    "ALL"
+};
+
+const char * const gSubMenu_F_LOCK[] =
+{
+    "DEFAULT+\n137-174\n400-470",
+    "FCC HAM\n144-148\n420-450",
+#ifdef ENABLE_FEAT_F4HWN_CA
+    "CA HAM\n144-148\n430-450",
+#endif
+    "CE HAM\n144-146\n430-440",
+    "GB HAM\n144-148\n430-440",
+    "137-174\n400-430",
+    "137-174\n400-438",
+#ifdef ENABLE_FEAT_F4HWN_PMR
+    "PMR 446",
+#endif
+#ifdef ENABLE_FEAT_F4HWN_GMRS_FRS_MURS
+    "GMRS\nFRS\nMURS",
+#endif
+    "DISABLE\nALL",
+    "UNLOCK\nALL",
+};
+
+const char gSubMenu_RX_TX[][6] =
+{
+    "OFF",
+    "TX",
+    "RX",
+    "TX/RX"
+};
+
+const char gSubMenu_BAT_TXT[][8] =
+{
+    "NONE",
+    "VOLTAGE",
+    "PERCENT"
+};
+
+const char gSubMenu_BATTYP[][9] =
+{
+    "1600mAh",
+    "2200mAh",
+    "3500mAh"
+};
 
 #ifndef ENABLE_FEAT_F4HWN
-    const char plus[] = {
-        0b00011000,
-        0b00011000,
-        0b01111110,
-        0b01111110,
-        0b01111110,
-        0b00011000,
-        0b00011000,
+const char gSubMenu_SCRAMBLER[][7] =
+{
+    "OFF",
+    "2600Hz",
+    "2700Hz",
+    "2800Hz",
+    "2900Hz",
+    "3000Hz",
+    "3100Hz",
+    "3200Hz",
+    "3300Hz",
+    "3400Hz",
+    "3500Hz"
+};
+#endif
+
+#ifdef ENABLE_FEAT_F4HWN
+    const char gSubMenu_SET_PWR[][6] =
+    {
+        "< 20m",
+        "125m",
+        "250m",
+        "500m",
+        "1",
+        "2",
+        "5"
     };
-#endif
 
-    if ((gEeprom.KEY_LOCK && gKeypadLocked > 0) || center_line != CENTER_LINE_RSSI)
-        return;     // display is in use
-
-    if (gCurrentFunction == FUNCTION_TRANSMIT ||
-        gScreenToDisplay != DISPLAY_MAIN
-#ifdef ENABLE_DTMF_CALLING
-        || gDTMF_CallState != DTMF_CALL_STATE_NONE
-#endif
-        )
-        return;     // display is in use
-
-    if (now)
-        memset(p_line, 0, LCD_WIDTH);
-
-#ifdef ENABLE_FEAT_F4HWN
-    int16_t rssi_dBm =
-        BK4819_GetRSSI_dBm()
-#ifdef ENABLE_AM_FIX
-        + ((gSetting_AM_fix && gRxVfo->Modulation == MODULATION_AM) ? AM_fix_get_gain_diff() : 0)
-#endif
-        + dBmCorrTable[gRxVfo->Band];
-
-    rssi_dBm = -rssi_dBm;
-
-    if(rssi_dBm > 141) rssi_dBm = 141;
-    if(rssi_dBm < 53) rssi_dBm = 53;
-
-    uint8_t s_level = 0;
-    uint8_t overS9dBm = 0;
-    uint8_t overS9Bars = 0;
-
-    if(rssi_dBm >= 93) {
-        s_level = map(rssi_dBm, 141, 93, 1, 9);
-    }
-    else {
-        s_level = 9;
-        overS9dBm = map(rssi_dBm, 93, 53, 0, 40);
-        overS9Bars = map(overS9dBm, 0, 40, 0, 4);
-    }
-#else
-    const int16_t s0_dBm   = -gEeprom.S0_LEVEL;                  // S0 .. base level
-    const int16_t rssi_dBm =
-        BK4819_GetRSSI_dBm()
-#ifdef ENABLE_AM_FIX
-        + ((gSetting_AM_fix && gRxVfo->Modulation == MODULATION_AM) ? AM_fix_get_gain_diff() : 0)
-#endif
-        + dBmCorrTable[gRxVfo->Band];
-
-    int s0_9 = gEeprom.S0_LEVEL - gEeprom.S9_LEVEL;
-    const uint8_t s_level = MIN(MAX((int32_t)(rssi_dBm - s0_dBm)*100 / (s0_9*100/9), 0), 9); // S0 - S9
-    uint8_t overS9dBm = MIN(MAX(rssi_dBm + gEeprom.S9_LEVEL, 0), 99);
-    uint8_t overS9Bars = MIN(overS9dBm/10, 4);
-#endif
-
-#ifdef ENABLE_FEAT_F4HWN
-    if (gSetting_set_gui)
+    const char gSubMenu_SET_PTT[][8] =
     {
-        sprintf(str, "%3d", -rssi_dBm);
-        UI_PrintStringSmallNormal(str, LCD_WIDTH + 8, 0, line - 1);
-    }
-    else
+        "CLASSIC",
+        "ONEPUSH"
+    };
+
+    const char gSubMenu_SET_TOT[][7] =  // Use by SET_EOT too
     {
-        sprintf(str, "% 4d %s", -rssi_dBm, "dBm");
-        if(isMainOnly())
-            GUI_DisplaySmallest(str, 2, 41, false, true);
-        else
-            GUI_DisplaySmallest(str, 2, 25, false, true);
-    }
+        "OFF",
+        "SOUND",
+        "VISUAL",
+        "ALL"
+    };
 
-    if(overS9Bars == 0) {
-        sprintf(str, "S%d", s_level);
-    }
-    else {
-        sprintf(str, "+%02d", overS9dBm);
-    }
+    const char gSubMenu_SET_LCK[][9] =
+    {
+        "KEYS",
+        "KEYS+PTT"
+    };
 
-    UI_PrintStringSmallNormal(str, LCD_WIDTH + 38, 0, line - 1);
-#else
-    if(overS9Bars == 0) {
-        sprintf(str, "% 4d S%d", -rssi_dBm, s_level);
-    }
-    else {
-        sprintf(str, "% 4d  %2d", -rssi_dBm, overS9dBm);
-        memcpy(p_line + 2 + 7*5, &plus, ARRAY_SIZE(plus));
-    }
+    const char gSubMenu_SET_MET[][8] =
+    {
+        "TINY",
+        "CLASSIC"
+    };
 
-    UI_PrintStringSmallNormal(str, 2, 0, line);
-#endif
-    DrawLevelBar(bar_x, line, s_level + overS9Bars, 13);
-    if (now)
-        ST7565_BlitLine(line);
-#else
-    int16_t rssi = BK4819_GetRSSI();
-    uint8_t Level;
-
-    if (rssi >= gEEPROM_RSSI_CALIB[gRxVfo->Band][3]) {
-        Level = 6;
-    } else if (rssi >= gEEPROM_RSSI_CALIB[gRxVfo->Band][2]) {
-        Level = 4;
-    } else if (rssi >= gEEPROM_RSSI_CALIB[gRxVfo->Band][1]) {
-        Level = 2;
-    } else if (rssi >= gEEPROM_RSSI_CALIB[gRxVfo->Band][0]) {
-        Level = 1;
-    } else {
-        Level = 0;
-    }
-
-    uint8_t *pLine = (gEeprom.RX_VFO == 0)? gFrameBuffer[2] : gFrameBuffer[6];
-    if (now)
-        memset(pLine, 0, 23);
-    DrawSmallAntennaAndBars(pLine, Level);
-    if (now)
-        ST7565_BlitFullScreen();
-#endif
-
-}
-
-#ifdef ENABLE_AGC_SHOW_DATA
-void UI_MAIN_PrintAGC(bool now)
-{
-    char buf[20];
-    memset(gFrameBuffer[3], 0, 128);
-    union {
-        struct {
-            uint16_t _ : 5;
-            uint16_t agcSigStrength : 7;
-            int16_t gainIdx : 3;
-            uint16_t agcEnab : 1;
-        };
-        uint16_t __raw;
-    } reg7e;
-    reg7e.__raw = BK4819_ReadRegister(0x7E);
-    uint8_t gainAddr = reg7e.gainIdx < 0 ? 0x14 : 0x10 + reg7e.gainIdx;
-    union {
-        struct {
-            uint16_t pga:3;
-            uint16_t mixer:2;
-            uint16_t lna:3;
-            uint16_t lnaS:2;
-        };
-        uint16_t __raw;
-    } agcGainReg;
-    agcGainReg.__raw = BK4819_ReadRegister(gainAddr);
-    int8_t lnaShortTab[] = {-28, -24, -19, 0};
-    int8_t lnaTab[] = {-24, -19, -14, -9, -6, -4, -2, 0};
-    int8_t mixerTab[] = {-8, -6, -3, 0};
-    int8_t pgaTab[] = {-33, -27, -21, -15, -9, -6, -3, 0};
-    int16_t agcGain = lnaShortTab[agcGainReg.lnaS] + lnaTab[agcGainReg.lna] + mixerTab[agcGainReg.mixer] + pgaTab[agcGainReg.pga];
-
-    sprintf(buf, "%d%2d %2d %2d %3d", reg7e.agcEnab, reg7e.gainIdx, -agcGain, reg7e.agcSigStrength, BK4819_GetRSSI());
-    UI_PrintStringSmallNormal(buf, 2, 0, 3);
-    if(now)
-        ST7565_BlitLine(3);
-}
-#endif
-
-void UI_MAIN_TimeSlice500ms(void)
-{
-    if(gScreenToDisplay==DISPLAY_MAIN) {
-#ifdef ENABLE_AGC_SHOW_DATA
-        UI_MAIN_PrintAGC(true);
-        return;
-#endif
-
-        if(FUNCTION_IsRx()) {
-            DisplayRSSIBar(true);
-        }
-#ifdef ENABLE_FEAT_F4HWN // Blink Green Led for white...
-        else if(gSetting_set_eot > 0 && RxBlinkLed == 2)
+    #ifdef ENABLE_FEAT_F4HWN_NARROWER
+        const char gSubMenu_SET_NFM[][9] =
         {
-            if(RxBlinkLedCounter <= 8)
-            {
-                if(RxBlinkLedCounter % 2 == 0)
-                {
-                    if(gSetting_set_eot > 1 )
-                    {
-                        BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
-                    }
-                }
-                else
-                {
-                    if(gSetting_set_eot > 1 )
-                    {
-                        BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, true);
-                    }
+            "NARROW",
+            "NARROWER"
+        };
+    #endif
 
-                    if(gSetting_set_eot == 1 || gSetting_set_eot == 3)
-                    {
-                        switch(RxBlinkLedCounter)
-                        {
-                            case 1:
-                            AUDIO_PlayBeep(BEEP_400HZ_30MS);
-                            break;
-
-                            case 3:
-                            AUDIO_PlayBeep(BEEP_400HZ_30MS);
-                            break;
-
-                            case 5:
-                            AUDIO_PlayBeep(BEEP_500HZ_30MS);
-                            break;
-
-                            case 7:
-                            AUDIO_PlayBeep(BEEP_600HZ_30MS);
-                            break;
-                        }
-                    }
-                }
-                RxBlinkLedCounter += 1;
-            }
-            else
-            {
-                RxBlinkLed = 0;
-            }
-        }
+    #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
+        const char gSubMenu_SET_KEY[][9] =
+        {
+            "KEY_MENU",
+            "KEY_UP",
+            "KEY_DOWN",
+            "KEY_EXIT",
+            "KEY_STAR"
+        };
+    #endif
 #endif
-    }
+
+const t_sidefunction gSubMenu_SIDEFUNCTIONS[] =
+{
+    {"NONE",            ACTION_OPT_NONE},
+#ifdef ENABLE_FLASHLIGHT
+    {"FLASH\nLIGHT",    ACTION_OPT_FLASHLIGHT},
+#endif
+    {"POWER",           ACTION_OPT_POWER},
+    {"MONITOR",         ACTION_OPT_MONITOR},
+    {"SCAN",            ACTION_OPT_SCAN},
+#ifdef ENABLE_VOX
+    {"VOX",             ACTION_OPT_VOX},
+#endif
+#ifdef ENABLE_ALARM
+    {"ALARM",           ACTION_OPT_ALARM},
+#endif
+#ifdef ENABLE_FMRADIO
+    {"FM RADIO",        ACTION_OPT_FM},
+#endif
+#ifdef ENABLE_TX1750
+    {"1750Hz",          ACTION_OPT_1750},
+#endif
+#ifdef ENABLE_REGA
+    {"REGA\nALARM",     ACTION_OPT_REGA_ALARM},
+    {"REGA\nTEST",      ACTION_OPT_REGA_TEST},
+#endif
+    {"LOCK\nKEYPAD",    ACTION_OPT_KEYLOCK},
+    {"VFO A\nVFO B",    ACTION_OPT_A_B},
+    {"VFO\nMEM",        ACTION_OPT_VFO_MR},
+    {"MODE",            ACTION_OPT_SWITCH_DEMODUL},
+#ifdef ENABLE_BLMIN_TMP_OFF
+    {"BLMIN\nTMP OFF",  ACTION_OPT_BLMIN_TMP_OFF},      //BackLight Minimum Temporay OFF
+#endif
+#ifdef ENABLE_FEAT_F4HWN
+    {"RX MODE",         ACTION_OPT_RXMODE},
+    {"MAIN ONLY",       ACTION_OPT_MAINONLY},
+    {"PTT",             ACTION_OPT_PTT},
+    {"WIDE\nNARROW",    ACTION_OPT_WN},
+    #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+    {"MUTE",            ACTION_OPT_MUTE},
+    #endif
+    #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
+        {"POWER\nHIGH",    ACTION_OPT_POWER_HIGH},
+        {"REMOVE\nOFFSET",  ACTION_OPT_REMOVE_OFFSET},
+    #endif
+#endif
+};
+
+const uint8_t gSubMenu_SIDEFUNCTIONS_size = ARRAY_SIZE(gSubMenu_SIDEFUNCTIONS);
+
+bool    gIsInSubMenu;
+uint8_t gMenuCursor;
+int UI_MENU_GetCurrentMenuId() {
+    if(gMenuCursor < ARRAY_SIZE(MenuList))
+        return MenuList[gMenuCursor].menu_id;
+
+    return MenuList[ARRAY_SIZE(MenuList)-1].menu_id;
 }
 
-// ***************************************************************************
-
-void UI_DisplayMain(void)
+uint8_t UI_MENU_GetMenuIdx(uint8_t id)
 {
-    char               String[22];
+    for(uint8_t i = 0; i < ARRAY_SIZE(MenuList); i++)
+        if(MenuList[i].menu_id == id)
+            return i;
+    return 0;
+}
 
-    center_line = CENTER_LINE_NONE;
+int32_t gSubMenuSelection;
 
-    // clear the screen
+// edit box
+char    edit_original[21]; // a copy of the text before editing so that we can easily test for changes/difference
+char    edit[21];
+int     edit_index;
+
+void UI_DisplayMenu(void)
+{
+    const unsigned int menu_list_width = 6; // max no. of characters on the menu list (left side)
+    const unsigned int menu_item_x1    = (8 * menu_list_width) + 2;
+    const unsigned int menu_item_x2    = LCD_WIDTH - 1;
+    unsigned int       i;
+    char               String[64];  // bigger cuz we can now do multi-line in one string (use '\n' char)
+
+#ifdef ENABLE_DTMF_CALLING
+    char               Contact[16];
+#endif
+
     UI_DisplayClear();
 
-    if(gLowBattery && !gLowBatteryConfirmed) {
-        UI_DisplayPopup("LOW BATTERY");
-        ST7565_BlitFullScreen();
-        return;
+#ifdef ENABLE_FEAT_F4HWN
+    UI_DrawLineBuffer(gFrameBuffer, 48, 0, 48, 55, 1); // Be ware, status zone = 8 lines, the rest = 56 ->total 64
+    //UI_DrawLineDottedBuffer(gFrameBuffer, 0, 46, 50, 46, 1);
+
+    for (uint8_t i = 0; i < 48; i += 2)
+    {
+        gFrameBuffer[5][i] = 0x40;
+    }
+#endif
+
+#ifndef ENABLE_CUSTOM_MENU_LAYOUT
+        // original menu layout
+    for (i = 0; i < 3; i++)
+        if (gMenuCursor > 0 || i > 0)
+            if ((gMenuListCount - 1) != gMenuCursor || i != 2)
+                UI_PrintString(MenuList[gMenuCursor + i - 1].name, 0, 0, i * 2, 8);
+
+    // invert the current menu list item pixels
+    for (i = 0; i < (8 * menu_list_width); i++)
+    {
+        gFrameBuffer[2][i] ^= 0xFF;
+        gFrameBuffer[3][i] ^= 0xFF;
     }
 
+    // draw vertical separating dotted line
+    for (i = 0; i < 7; i++)
+        gFrameBuffer[i][(8 * menu_list_width) + 1] = 0xAA;
+
+    // draw the little sub-menu triangle marker
+    if (gIsInSubMenu)
+        memcpy(gFrameBuffer[0] + (8 * menu_list_width) + 1, BITMAP_CurrentIndicator, sizeof(BITMAP_CurrentIndicator));
+
+    // draw the menu index number/count
+    sprintf(String, "%2u.%u", 1 + gMenuCursor, gMenuListCount);
+
+    UI_PrintStringSmallNormal(String, 2, 0, 6);
+
+#else
+    {   // new menu layout .. experimental & unfinished
+        const int menu_index = gMenuCursor;  // current selected menu item
+        i = 1;
+
+        if (!gIsInSubMenu) {
+            while (i < 2)
+            {   // leading menu items - small text
+                const int k = menu_index + i - 2;
+                if (k < 0)
+                    UI_PrintStringSmallNormal(MenuList[gMenuListCount + k].name, 0, 0, i);  // wrap-a-round
+                else if (k >= 0 && k < (int)gMenuListCount)
+                    UI_PrintStringSmallNormal(MenuList[k].name, 0, 0, i);
+                i++;
+            }
+
+            // current menu item - keep big n fat
+            if (menu_index >= 0 && menu_index < (int)gMenuListCount)
+                UI_PrintString(MenuList[menu_index].name, 0, 0, 2, 8);
+            i++;
+
+            while (i < 4)
+            {   // trailing menu item - small text
+                const int k = menu_index + i - 2;
+                if (k >= 0 && k < (int)gMenuListCount)
+                    UI_PrintStringSmallNormal(MenuList[k].name, 0, 0, 1 + i);
+                else if (k >= (int)gMenuListCount)
+                    UI_PrintStringSmallNormal(MenuList[gMenuListCount - k].name, 0, 0, 1 + i);  // wrap-a-round
+                i++;
+            }
+
+            // draw the menu index number/count
 #ifndef ENABLE_FEAT_F4HWN
-    if (gEeprom.KEY_LOCK && gKeypadLocked > 0)
-    {   // tell user how to unlock the keyboard
-        UI_PrintString("Long press #", 0, LCD_WIDTH, 1, 8);
-        UI_PrintString("to unlock",    0, LCD_WIDTH, 3, 8);
-        ST7565_BlitFullScreen();
-        return;
-    }
-#else
-    if (gEeprom.KEY_LOCK && gKeypadLocked > 0)
-    {   // tell user how to unlock the keyboard
-        uint8_t shift = 3;
-
-        /*
-        BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, true);
-        SYSTEM_DelayMs(50);
-        BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, false);
-        SYSTEM_DelayMs(50);
-        */
-
-        if(isMainOnly())
-        {
-            shift = 5;
+            sprintf(String, "%2u.%u", 1 + gMenuCursor, gMenuListCount);
+            UI_PrintStringSmallNormal(String, 2, 0, 6);
+#endif
         }
-        //memcpy(gFrameBuffer[shift] + 2, gFontKeyLock, sizeof(gFontKeyLock));
-        UI_PrintStringSmallBold("UNLOCK KEYBOARD", 12, 0, shift);
-        //memcpy(gFrameBuffer[shift] + 120, gFontKeyLock, sizeof(gFontKeyLock));
-
-        /*
-        for (uint8_t i = 12; i < 116; i++)
-        {
-            gFrameBuffer[shift][i] ^= 0xFF;
+        else if (menu_index >= 0 && menu_index < (int)gMenuListCount)
+        {   // current menu item
+//          strcat(String, ":");
+            UI_PrintString(MenuList[menu_index].name, 0, 0, 0, 8);
+//          UI_PrintStringSmallNormal(String, 0, 0, 0);
         }
-        */
+
+#ifdef ENABLE_FEAT_F4HWN
+        sprintf(String, "%02u/%u", 1 + gMenuCursor, gMenuListCount);
+        UI_PrintStringSmallNormal(String, 6, 0, 6);
+#endif
     }
 #endif
 
-    unsigned int activeTxVFO = gRxVfoIsActive ? gEeprom.RX_VFO : gEeprom.TX_VFO;
+    // **************
 
-    for (unsigned int vfo_num = 0; vfo_num < 2; vfo_num++)
+    memset(String, 0, sizeof(String));
+
+    bool already_printed = false;
+
+    /* Brightness is set to max in some entries of this menu. Return it to the configured brightness
+       level the "next" time we enter here.I.e., when we move from one menu to another.
+       It also has to be set back to max when pressing the Exit key. */
+
+    BACKLIGHT_TurnOn();
+
+    #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+        uint8_t gaugeLine = 0;
+        uint8_t gaugeMin = 0;
+        uint8_t gaugeMax = 0;
+    #endif
+
+    switch (UI_MENU_GetCurrentMenuId())
     {
-#ifdef ENABLE_FEAT_F4HWN
-        const unsigned int line0 = 0;  // text screen line
-        const unsigned int line1 = 4;
-        unsigned int line;
-        if (isMainOnly())
-        {
-            line       = 0;
-        }
-        else
-        {
-            line       = (vfo_num == 0) ? line0 : line1;
-        }
-        const bool         isMainVFO  = (vfo_num == gEeprom.TX_VFO);
-        uint8_t           *p_line0    = gFrameBuffer[line + 0];
-        uint8_t           *p_line1    = gFrameBuffer[line + 1];
-        enum Vfo_txtr_mode mode       = VFO_MODE_NONE;      
-#else
-        const unsigned int line0 = 0;  // text screen line
-        const unsigned int line1 = 4;
-        const unsigned int line       = (vfo_num == 0) ? line0 : line1;
-        const bool         isMainVFO  = (vfo_num == gEeprom.TX_VFO);
-        uint8_t           *p_line0    = gFrameBuffer[line + 0];
-        uint8_t           *p_line1    = gFrameBuffer[line + 1];
-        enum Vfo_txtr_mode mode       = VFO_MODE_NONE;
-#endif
-
-#ifdef ENABLE_FEAT_F4HWN
-    if (isMainOnly())
-    {
-        if (activeTxVFO != vfo_num)
-        {
-            continue;
-        }
-    }
-#endif
-
-#ifdef ENABLE_FEAT_F4HWN
-        if (activeTxVFO != vfo_num || isMainOnly())
-#else
-        if (activeTxVFO != vfo_num) // this is not active TX VFO
-#endif
-        {
-#ifdef ENABLE_SCAN_RANGES
-            if(gScanRangeStart) {
-
-#ifdef ENABLE_FEAT_F4HWN
-                //if(IS_FREQ_CHANNEL(gEeprom.ScreenChannel[0]) && IS_FREQ_CHANNEL(gEeprom.ScreenChannel[1])) {
-                if(IS_FREQ_CHANNEL(gEeprom.ScreenChannel[activeTxVFO])) {
-
-                    uint8_t shift = 0;
-
-                    if (isMainOnly())
-                    {
-                        shift = 3;
-                    }
-
-                    UI_PrintString("ScnRng", 5, 0, line + shift, 8);
-                    sprintf(String, "%3u.%05u", gScanRangeStart / 100000, gScanRangeStart % 100000);
-                    UI_PrintStringSmallNormal(String, 56, 0, line + shift);
-                    sprintf(String, "%3u.%05u", gScanRangeStop / 100000, gScanRangeStop % 100000);
-                    UI_PrintStringSmallNormal(String, 56, 0, line + shift + 1);
-
-                    if (!isMainOnly())
-                        continue;
-                }
-                else
-                {
-                    gScanRangeStart = 0;
-                }
-#else
-                UI_PrintString("ScnRng", 5, 0, line, 8);
-                sprintf(String, "%3u.%05u", gScanRangeStart / 100000, gScanRangeStart % 100000);
-                UI_PrintStringSmallNormal(String, 56, 0, line);
-                sprintf(String, "%3u.%05u", gScanRangeStop / 100000, gScanRangeStop % 100000);
-                UI_PrintStringSmallNormal(String, 56, 0, line + 1);
-                continue;
-#endif
-            }
-#endif
-
-
-            if (gDTMF_InputMode
-#ifdef ENABLE_DTMF_CALLING
-                || gDTMF_CallState != DTMF_CALL_STATE_NONE || gDTMF_IsTx
-#endif
-            ) {
-                char *pPrintStr = "";
-                // show DTMF stuff
-#ifdef ENABLE_DTMF_CALLING
-                char Contact[16];
-                if (!gDTMF_InputMode) {
-                    if (gDTMF_CallState == DTMF_CALL_STATE_CALL_OUT) {
-                        pPrintStr = DTMF_FindContact(gDTMF_String, Contact) ? Contact : gDTMF_String;
-                    } else if (gDTMF_CallState == DTMF_CALL_STATE_RECEIVED || gDTMF_CallState == DTMF_CALL_STATE_RECEIVED_STAY){
-                        pPrintStr = DTMF_FindContact(gDTMF_Callee, Contact) ? Contact : gDTMF_Callee;
-                    }else if (gDTMF_IsTx) {
-                        pPrintStr = gDTMF_String;
-                    }
-                }
-
-                UI_PrintString(pPrintStr, 2, 0, 2 + (vfo_num * 3), 8);
-
-                pPrintStr = "";
-                if (!gDTMF_InputMode) {
-                    if (gDTMF_CallState == DTMF_CALL_STATE_CALL_OUT) {
-                        pPrintStr = (gDTMF_State == DTMF_STATE_CALL_OUT_RSP) ? "CALL OUT(RSP)" : "CALL OUT";
-                    } else if (gDTMF_CallState == DTMF_CALL_STATE_RECEIVED || gDTMF_CallState == DTMF_CALL_STATE_RECEIVED_STAY) {
-                        sprintf(String, "CALL FRM:%s", (DTMF_FindContact(gDTMF_Caller, Contact)) ? Contact : gDTMF_Caller);
-                        pPrintStr = String;
-                    } else if (gDTMF_IsTx) {
-                        pPrintStr = (gDTMF_State == DTMF_STATE_TX_SUCC) ? "DTMF TX(SUCC)" : "DTMF TX";
-                    }
-                }
-                else
-#endif
-                {
-                    sprintf(String, ">%s", gDTMF_InputBox);
-                    pPrintStr = String;
-                }
-
-#ifdef ENABLE_FEAT_F4HWN
-                if (isMainOnly())
-                {
-                    UI_PrintString(pPrintStr, 2, 0, 5, 8);
-                    isMainOnlyInputDTMF = true;
-                    center_line = CENTER_LINE_IN_USE;
-                }
-                else
-                {
-                    UI_PrintString(pPrintStr, 2, 0, 0 + (vfo_num * 3), 8);
-                    isMainOnlyInputDTMF = false;
-                    center_line = CENTER_LINE_IN_USE;
-                    continue;
-                }
-#else
-                UI_PrintString(pPrintStr, 2, 0, 0 + (vfo_num * 3), 8);
-                center_line = CENTER_LINE_IN_USE;
-                continue;
-#endif
-            }
-
-            // highlight the selected/used VFO with a marker
-            if (isMainVFO)
-                memcpy(p_line0 + 0, BITMAP_VFO_Default, sizeof(BITMAP_VFO_Default));
-        }
-        else // active TX VFO
-        {   // highlight the selected/used VFO with a marker
-            if (isMainVFO)
-                memcpy(p_line0 + 0, BITMAP_VFO_Default, sizeof(BITMAP_VFO_Default));
-            else
-                memcpy(p_line0 + 0, BITMAP_VFO_NotDefault, sizeof(BITMAP_VFO_NotDefault));
-        }
-
-        uint32_t frequency = gEeprom.VfoInfo[vfo_num].pRX->Frequency;
-
-        if(TX_freq_check(frequency) != 0 && gEeprom.VfoInfo[vfo_num].TX_LOCK == true)
-        {
-            if(isMainOnly())
-                memcpy(p_line0 + 14, BITMAP_VFO_Lock, sizeof(BITMAP_VFO_Lock));
-            else
-                memcpy(p_line0 + 24, BITMAP_VFO_Lock, sizeof(BITMAP_VFO_Lock));
-        }
-
-        if (gCurrentFunction == FUNCTION_TRANSMIT)
-        {   // transmitting
-
-#ifdef ENABLE_ALARM
-            if (gAlarmState == ALARM_STATE_SITE_ALARM)
-                mode = VFO_MODE_RX;
-            else
-#endif
-            {
-                if (activeTxVFO == vfo_num)
-                {   // show the TX symbol
-                    mode = VFO_MODE_TX;
-                    UI_PrintStringSmallBold("TX", 8, 0, line);
-                }
-            }
-        }
-        else
-        {   // receiving .. show the RX symbol
-            mode = VFO_MODE_RX;
-            //if (FUNCTION_IsRx() && gEeprom.RX_VFO == vfo_num) {
-            if (FUNCTION_IsRx() && gEeprom.RX_VFO == vfo_num && VfoState[vfo_num] == VFO_STATE_NORMAL) {
-#ifdef ENABLE_FEAT_F4HWN
-                RxBlinkLed = 1;
-                RxBlinkLedCounter = 0;
-                RxLine = line;
-                RxOnVfofrequency = frequency;
-                if(!isMainVFO)
-                {
-                    RxBlink = 1;
-                }
-                else
-                {
-                    RxBlink = 0;
-                }
-#else
-                UI_PrintStringSmallBold("RX", 8, 0, line);
-#endif
-            }
-#ifdef ENABLE_FEAT_F4HWN
-            else
-            {
-                if(RxOnVfofrequency == frequency && !isMainOnly())
-                {
-                    UI_PrintStringSmallNormal(">>", 8, 0, line);
-                    //memcpy(p_line0 + 14, BITMAP_VFO_Default, sizeof(BITMAP_VFO_Default));
-                }
-
-                if(RxBlinkLed == 1)
-                    RxBlinkLed = 2;
-            }
-#endif
-        }
-
-        if (IS_MR_CHANNEL(gEeprom.ScreenChannel[vfo_num]))
-        {   // channel mode
-            const unsigned int x = 2;
-            const bool inputting = gInputBoxIndex != 0 && gEeprom.TX_VFO == vfo_num;
-            if (!inputting)
-                sprintf(String, "M%u", gEeprom.ScreenChannel[vfo_num] + 1);
-            else
-                sprintf(String, "M%.3s", INPUTBOX_GetAscii());  // show the input text
-            UI_PrintStringSmallNormal(String, x, 0, line + 1);
-        }
-        else if (IS_FREQ_CHANNEL(gEeprom.ScreenChannel[vfo_num]))
-        {   // frequency mode
-            // show the frequency band number
-            const unsigned int x = 2;
-            char * buf = gEeprom.VfoInfo[vfo_num].pRX->Frequency < _1GHz_in_KHz ? "" : "+";
-            sprintf(String, "F%u%s", 1 + gEeprom.ScreenChannel[vfo_num] - FREQ_CHANNEL_FIRST, buf);
-            UI_PrintStringSmallNormal(String, x, 0, line + 1);
-        }
-#ifdef ENABLE_NOAA
-        else
-        {
-            if (gInputBoxIndex == 0 || gEeprom.TX_VFO != vfo_num)
-            {   // channel number
-                sprintf(String, "N%u", 1 + gEeprom.ScreenChannel[vfo_num] - NOAA_CHANNEL_FIRST);
-            }
-            else
-            {   // user entering channel number
-                sprintf(String, "N%u%u", '0' + gInputBox[0], '0' + gInputBox[1]);
-            }
-            UI_PrintStringSmallNormal(String, 7, 0, line + 1);
-        }
-#endif
-
-        // ************
-
-        enum VfoState_t state = VfoState[vfo_num];
-
-#ifdef ENABLE_ALARM
-        if (gCurrentFunction == FUNCTION_TRANSMIT && gAlarmState == ALARM_STATE_SITE_ALARM) {
-            if (activeTxVFO == vfo_num)
-                state = VFO_STATE_ALARM;
-        }
-#endif
-        if (state != VFO_STATE_NORMAL)
-        {
-            if (state < ARRAY_SIZE(VfoStateStr))
-                UI_PrintString(VfoStateStr[state], 31, 0, line, 8);
-        }
-        else if (gInputBoxIndex > 0 && IS_FREQ_CHANNEL(gEeprom.ScreenChannel[vfo_num]) && gEeprom.TX_VFO == vfo_num)
-        {   // user entering a frequency
-            const char * ascii = INPUTBOX_GetAscii();
-            bool isGigaF = frequency>=_1GHz_in_KHz;
-            sprintf(String, "%.*s.%.3s", 3 + isGigaF, ascii, ascii + 3 + isGigaF);
-#ifdef ENABLE_BIG_FREQ
-            if(!isGigaF) {
-                // show the remaining 2 small frequency digits
-                UI_PrintStringSmallNormal(String + 7, 113, 0, line + 1);
-                String[7] = 0;
-                // show the main large frequency digits
-                UI_DisplayFrequency(String, 32, line, false);
-            }
-            else
-#endif
-            {
-                // show the frequency in the main font
-                UI_PrintString(String, 32, 0, line, 8);
-            }
-
-            continue;
-        }
-        else
-        {
-            if (gCurrentFunction == FUNCTION_TRANSMIT)
-            {   // transmitting
-                if (activeTxVFO == vfo_num)
-                    frequency = gEeprom.VfoInfo[vfo_num].pTX->Frequency;
-            }
-
-            if (IS_MR_CHANNEL(gEeprom.ScreenChannel[vfo_num]))
-            {   // it's a channel
-
-                #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
-                    if(gEeprom.MENU_LOCK == false) {
-                #endif
-                uint8_t countList = 0;
-                uint8_t shiftList = 0;
-
-                if(gMR_ChannelExclude[gEeprom.ScreenChannel[vfo_num]] == false)
-                {
-                    // show the scan list assigment symbols
-                    const ChannelAttributes_t att = gMR_ChannelAttributes[gEeprom.ScreenChannel[vfo_num]];
-
-                    countList = att.scanlist1 + att.scanlist2 + att.scanlist3;
-
-                    if(countList == 0)
-                    {
-                        memcpy(p_line0 + 127 - (1 * 6), BITMAP_ScanList0, sizeof(BITMAP_ScanList0));
-                    }
-                    else
-                    {
-                        shiftList = countList;
-
-                        if (att.scanlist1)
-                        {
-                            memcpy(p_line0 + 127 - (shiftList * 6), BITMAP_ScanList1, sizeof(BITMAP_ScanList1));
-                            shiftList--;
-                        }
-                        if (att.scanlist2)
-                        {
-                            memcpy(p_line0 + 127 - (shiftList * 6), BITMAP_ScanList2, sizeof(BITMAP_ScanList2));
-                            shiftList--;
-                        }
-                        if (att.scanlist3)
-                        {
-                            memcpy(p_line0 + 127 - (shiftList * 6), BITMAP_ScanList3, sizeof(BITMAP_ScanList3));
-                        }
-                    }
-                }
-                else
-                {
-                    memcpy(p_line0 + 127 - (1 * 6), BITMAP_ScanListE, sizeof(BITMAP_ScanListE));
-                }
-
-                #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
-                {
-                    }
-                }
-                #endif
-
-                // compander symbol
-#ifndef ENABLE_BIG_FREQ
-                if (att.compander)
-                    memcpy(p_line0 + 120 + LCD_WIDTH, BITMAP_compand, sizeof(BITMAP_compand));
-#else
-                // TODO:  // find somewhere else to put the symbol
-#endif
-
-                switch (gEeprom.CHANNEL_DISPLAY_MODE)
-                {
-                    case MDF_FREQUENCY: // show the channel frequency
-                        sprintf(String, "%3u.%05u", frequency / 100000, frequency % 100000);
-#ifdef ENABLE_BIG_FREQ
-                        if(frequency < _1GHz_in_KHz) {
-                            // show the remaining 2 small frequency digits
-                            UI_PrintStringSmallNormal(String + 7, 113, 0, line + 1);
-                            String[7] = 0;
-                            // show the main large frequency digits
-                            UI_DisplayFrequency(String, 32, line, false);
-                        }
-                        else
-#endif
-                        {
-                            // show the frequency in the main font
-                            UI_PrintString(String, 32, 0, line, 8);
-                        }
-
-                        break;
-
-                    case MDF_CHANNEL:   // show the channel number
-                        sprintf(String, "CH-%03u", gEeprom.ScreenChannel[vfo_num] + 1);
-                        UI_PrintString(String, 32, 0, line, 8);
-                        break;
-
-                    case MDF_NAME:      // show the channel name
-                    case MDF_NAME_FREQ: // show the channel name and frequency
-
-                        SETTINGS_FetchChannelName(String, gEeprom.ScreenChannel[vfo_num]);
-                        if (String[0] == 0)
-                        {   // no channel name, show the channel number instead
-                            sprintf(String, "CH-%03u", gEeprom.ScreenChannel[vfo_num] + 1);
-                        }
-
-                        if (gEeprom.CHANNEL_DISPLAY_MODE == MDF_NAME) {
-                            UI_PrintString(String, 32, 0, line, 8);
-                        }
-                        else {
-#ifdef ENABLE_FEAT_F4HWN
-                            if (isMainOnly())
-                            {
-                                UI_PrintString(String, 32, 0, line, 8);
-                            }
-                            else
-                            {
-                                if(activeTxVFO == vfo_num) {
-                                    UI_PrintStringSmallBold(String, 32 + 4, 0, line);
-                                }
-                                else
-                                {
-                                    UI_PrintStringSmallNormal(String, 32 + 4, 0, line);     
-                                }
-                            }
-#else
-                            UI_PrintStringSmallBold(String, 32 + 4, 0, line);
-#endif
-
-#ifdef ENABLE_FEAT_F4HWN
-                            if (isMainOnly())
-                            {
-                                sprintf(String, "%3u.%05u", frequency / 100000, frequency % 100000);
-                                if(frequency < _1GHz_in_KHz) {
-                                    // show the remaining 2 small frequency digits
-                                    UI_PrintStringSmallNormal(String + 7, 113, 0, line + 4);
-                                    String[7] = 0;
-                                    // show the main large frequency digits
-                                    UI_DisplayFrequency(String, 32, line + 3, false);
-                                }
-                                else
-                                {
-                                    // show the frequency in the main font
-                                    UI_PrintString(String, 32, 0, line + 3, 8);
-                                }
-                            }
-                            else
-                            {
-                                sprintf(String, "%03u.%05u", frequency / 100000, frequency % 100000);
-                                UI_PrintStringSmallNormal(String, 32 + 4, 0, line + 1);
-                            }
-#else                           // show the channel frequency below the channel number/name
-                            sprintf(String, "%03u.%05u", frequency / 100000, frequency % 100000);
-                            UI_PrintStringSmallNormal(String, 32 + 4, 0, line + 1);
-#endif
-                        }
-
-                        break;
-                }
-            }
-            else
-            {   // frequency mode
-                sprintf(String, "%3u.%05u", frequency / 100000, frequency % 100000);
-
-#ifdef ENABLE_BIG_FREQ
-                if(frequency < _1GHz_in_KHz) {
-                    // show the remaining 2 small frequency digits
-                    UI_PrintStringSmallNormal(String + 7, 113, 0, line + 1);
-                    String[7] = 0;
-                    // show the main large frequency digits
-                    UI_DisplayFrequency(String, 32, line, false);
-                }
-                else
-#endif
-                {
-                    // show the frequency in the main font
-                    UI_PrintString(String, 32, 0, line, 8);
-                }
-
-                // show the channel symbols
-                const ChannelAttributes_t att = gMR_ChannelAttributes[gEeprom.ScreenChannel[vfo_num]];
-                if (att.compander)
-#ifdef ENABLE_BIG_FREQ
-                    memcpy(p_line0 + 120, BITMAP_compand, sizeof(BITMAP_compand));
-#else
-                    memcpy(p_line0 + 120 + LCD_WIDTH, BITMAP_compand, sizeof(BITMAP_compand));
-#endif
-            }
-        }
-
-        // ************
-
-        {   // show the TX/RX level
-            int8_t Level = -1;
-
-            if (mode == VFO_MODE_TX)
-            {   // TX power level
-                /*
-                switch (gRxVfo->OUTPUT_POWER)
-                {
-                    case OUTPUT_POWER_LOW1:     Level = 2; break;
-                    case OUTPUT_POWER_LOW2:     Level = 2; break;
-                    case OUTPUT_POWER_LOW3:     Level = 2; break;
-                    case OUTPUT_POWER_LOW4:     Level = 2; break;
-                    case OUTPUT_POWER_LOW5:     Level = 2; break;
-                    case OUTPUT_POWER_MID:      Level = 4; break;
-                    case OUTPUT_POWER_HIGH:     Level = 6; break;
-                }
-
-                if (gRxVfo->OUTPUT_POWER == OUTPUT_POWER_MID) {
-                    Level = 4;
-                } else if (gRxVfo->OUTPUT_POWER == OUTPUT_POWER_HIGH) {
-                    Level = 6;
-                } else {
-                    Level = 2;
-                }
-                */
-                Level = gRxVfo->OUTPUT_POWER - 1;
-            }
-            else
-            if (mode == VFO_MODE_RX)
-            {   // RX signal level
-                #ifndef ENABLE_RSSI_BAR
-                    // bar graph
-                    if (gVFO_RSSI_bar_level[vfo_num] > 0)
-                        Level = gVFO_RSSI_bar_level[vfo_num];
-                #endif
-            }
-            if(Level >= 0)
-                DrawSmallAntennaAndBars(p_line1 + LCD_WIDTH, Level);
-        }
-
-        // ************
-
-        String[0] = '\0';
-        const VFO_Info_t *vfoInfo = &gEeprom.VfoInfo[vfo_num];
-
-        // show the modulation symbol
-        const char * s = "";
-#ifdef ENABLE_FEAT_F4HWN
-        const char * t = "";
-#endif
-        const ModulationMode_t mod = vfoInfo->Modulation;
-        switch (mod){
-            case MODULATION_FM: {
-                const FREQ_Config_t *pConfig = (mode == VFO_MODE_TX) ? vfoInfo->pTX : vfoInfo->pRX;
-                const unsigned int code_type = pConfig->CodeType;
-#ifdef ENABLE_FEAT_F4HWN
-                const char *code_list[] = {"", "CT", "DC", "DC"};
-#else
-                const char *code_list[] = {"", "CT", "DCS", "DCR"};
-#endif
-                if (code_type < ARRAY_SIZE(code_list))
-                    s = code_list[code_type];
-#ifdef ENABLE_FEAT_F4HWN
-                if(gCurrentFunction != FUNCTION_TRANSMIT || activeTxVFO != vfo_num)
-                    t = gModulationStr[mod];
-#endif
-                break;
-            }
-            default:
-                t = gModulationStr[mod];
-            break;
-        }
-
-#if ENABLE_FEAT_F4HWN
-        const FREQ_Config_t *pConfig = (mode == VFO_MODE_TX) ? vfoInfo->pTX : vfoInfo->pRX;
-        int8_t shift = 0;
-
-        switch((int)pConfig->CodeType)
-        {
-            case 1:
-            sprintf(String, "%u.%u", CTCSS_Options[pConfig->Code] / 10, CTCSS_Options[pConfig->Code] % 10);
+        case MENU_SQL:
+            sprintf(String, "%d", gSubMenuSelection);
             break;
 
-            case 2:
-            sprintf(String, "%03oN", DCS_Options[pConfig->Code]);
+        case MENU_MIC:
+            {   // display the mic gain in actual dB rather than just an index number
+                const uint8_t mic = gMicGain_dB2[gSubMenuSelection];
+                sprintf(String, "+%u.%01udB", mic / 2, mic % 2);
+            }
             break;
 
-            case 3:
-            sprintf(String, "%03oI", DCS_Options[pConfig->Code]);
-            break;
-
-            default:
-            sprintf(String, "%d.%02uK", vfoInfo->StepFrequency / 100, vfoInfo->StepFrequency % 100);
-            shift = -10;
-        }
-
-        if (gSetting_set_gui)
-        {
-            UI_PrintStringSmallNormal(s, LCD_WIDTH + 22, 0, line + 1);
-            UI_PrintStringSmallNormal(t, LCD_WIDTH + 2, 0, line + 1);
-
-            if (isMainOnly() && !gDTMF_InputMode)
-            {
-                if(shift == 0)
-                {
-                    UI_PrintStringSmallNormal(String, 2, 0, 6);
-                }
-
-                if((vfoInfo->StepFrequency / 100) < 100)
-                {
-                    sprintf(String, "%d.%02uK", vfoInfo->StepFrequency / 100, vfoInfo->StepFrequency % 100);
-                }
-                else
-                {
-                    sprintf(String, "%dK", vfoInfo->StepFrequency / 100);               
-                }
-                UI_PrintStringSmallNormal(String, 46, 0, 6);
-            }
-        }
-        else
-        {
-            if ((s != NULL) && (s[0] != '\0')) {
-                GUI_DisplaySmallest(s, 58, line == 0 ? 17 : 49, false, true);
-            }
-
-            if ((t != NULL) && (t[0] != '\0')) {
-                GUI_DisplaySmallest(t, 3, line == 0 ? 17 : 49, false, true);
-            }
-
-            GUI_DisplaySmallest(String, 68 + shift, line == 0 ? 17 : 49, false, true);
-
-            //sprintf(String, "%d.%02u", vfoInfo->StepFrequency / 100, vfoInfo->StepFrequency % 100);
-            //GUI_DisplaySmallest(String, 91, line == 0 ? 2 : 34, false, true);
-        }
-#else
-        UI_PrintStringSmallNormal(s, LCD_WIDTH + 24, 0, line + 1);
-#endif
-
-        if (state == VFO_STATE_NORMAL || state == VFO_STATE_ALARM)
-        {   // show the TX power
-            uint8_t currentPower = vfoInfo->OUTPUT_POWER % 8;
-            uint8_t arrowPos = 19;
-            bool userPower = false;
-
-            if(currentPower == OUTPUT_POWER_USER)
-            {
-                currentPower = gSetting_set_pwr;
-                userPower = true;
-            }
-            else
-            {
-                currentPower--;
-                userPower = false;
-            }
-
-            if (gSetting_set_gui)
-            {
-                const char pwr_short[][3] = {"L1", "L2", "L3", "L4", "L5", "M", "H"};
-                //sprintf(String, "%s", pwr_short[currentPower]);
-                //UI_PrintStringSmallNormal(String, LCD_WIDTH + 42, 0, line + 1);
-                UI_PrintStringSmallNormal(pwr_short[currentPower], LCD_WIDTH + 42, 0, line + 1);
-
-                arrowPos = 38;
-            }
-            else
-            {
-                const char pwr_long[][5] = {"LOW1", "LOW2", "LOW3", "LOW4", "LOW5", "MID", "HIGH"};
-                //sprintf(String, "%s", pwr_long[currentPower]);
-                //GUI_DisplaySmallest(String, 24, line == 0 ? 17 : 49, false, true);
-                GUI_DisplaySmallest(pwr_long[currentPower], 24, line == 0 ? 17 : 49, false, true);
-            }
-
-            if(userPower == true)
-            {
-                memcpy(p_line0 + 256 + arrowPos, BITMAP_PowerUser, sizeof(BITMAP_PowerUser));
-            }
-        }
-
-        if (vfoInfo->freq_config_RX.Frequency != vfoInfo->freq_config_TX.Frequency)
-        {   // show the TX offset symbol
-            int i = vfoInfo->TX_OFFSET_FREQUENCY_DIRECTION % 3;
-
-            #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
-                const char dir_list[][2] = {"", "+", "-", "D"};
-
-                if(gTxVfo->TX_OFFSET_FREQUENCY_DIRECTION != 0 && gTxVfo->pTX == &gTxVfo->freq_config_RX && !vfoInfo->FrequencyReverse)
-                {
-                    i = 3;
-                }
+        case MENU_MIC_BAR:
+            #ifdef ENABLE_AUDIO_BAR
+                strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
             #else
-                const char dir_list[][2] = {"", "+", "-"};
+                strcpy(String, gSubMenu_NA);
             #endif
+            break;
 
-#if ENABLE_FEAT_F4HWN
-        if (gSetting_set_gui)
+        case MENU_STEP: {
+            uint16_t step = gStepFrequencyTable[FREQUENCY_GetStepIdxFromSortedIdx(gSubMenuSelection)];
+            sprintf(String, "%d.%02ukHz", step / 100, step % 100);
+            break;
+        }
+
+        case MENU_TXP:
+            if(gSubMenuSelection == 0)
+            {
+                strcpy(String, gSubMenu_TXP[gSubMenuSelection]);
+            }
+            else
+            {
+                sprintf(String, "%s\n%sW", gSubMenu_TXP[gSubMenuSelection], gSubMenu_SET_PWR[gSubMenuSelection - 1]);
+            }
+            break;
+
+        case MENU_R_DCS:
+        case MENU_T_DCS:
+            if (gSubMenuSelection == 0)
+                strcpy(String, gSubMenu_OFF_ON[0]);
+            else if (gSubMenuSelection < 105)
+                sprintf(String, "D%03oN", DCS_Options[gSubMenuSelection -   1]);
+            else
+                sprintf(String, "D%03oI", DCS_Options[gSubMenuSelection - 105]);
+            break;
+
+        case MENU_R_CTCS:
+        case MENU_T_CTCS:
         {
-            UI_PrintStringSmallNormal(dir_list[i], LCD_WIDTH + 60, 0, line + 1);
+            if (gSubMenuSelection == 0)
+                strcpy(String, gSubMenu_OFF_ON[0]);
+            else
+                sprintf(String, "%u.%uHz", CTCSS_Options[gSubMenuSelection - 1] / 10, CTCSS_Options[gSubMenuSelection - 1] % 10);
+            break;
         }
-        else
-        {
-            #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
-            if(i == 3)
+
+        case MENU_SFT_D:
+            strcpy(String, gSubMenu_SFT_D[gSubMenuSelection]);
+            break;
+
+        case MENU_OFFSET:
+            if (!gIsInSubMenu || gInputBoxIndex == 0)
             {
-                GUI_DisplaySmallest(dir_list[i], 43, line == 0 ? 17 : 49, false, true);
+                sprintf(String, "%3d.%05u", gSubMenuSelection / 100000, abs(gSubMenuSelection) % 100000);
+                UI_PrintString(String, menu_item_x1, menu_item_x2, 1, 8);
             }
             else
             {
-            #endif
-            UI_PrintStringSmallNormal(dir_list[i], LCD_WIDTH + 41, 0, line + 1);
-            #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
-            }
-            #endif
-        }
-#else
-            UI_PrintStringSmallNormal(dir_list[i], LCD_WIDTH + 54, 0, line + 1);
-#endif
-        }
-
-        // show the TX/RX reverse symbol
-        if (vfoInfo->FrequencyReverse)
-#if ENABLE_FEAT_F4HWN
-        {
-            if (gSetting_set_gui)
-            {
-                UI_PrintStringSmallNormal("R", LCD_WIDTH + 68, 0, line + 1);
-            }
-            else
-            {
-                GUI_DisplaySmallest("R", 51, line == 0 ? 17 : 49, false, true);
-            }
-        }
-#else
-            UI_PrintStringSmallNormal("R", LCD_WIDTH + 62, 0, line + 1);
-#endif
-
-#if ENABLE_FEAT_F4HWN
-        #ifdef ENABLE_FEAT_F4HWN_NARROWER
-            bool narrower = 0;
-
-            if(vfoInfo->CHANNEL_BANDWIDTH == BANDWIDTH_NARROW && gSetting_set_nfm == 1)
-            {
-                narrower = 1;
+                const char * ascii = INPUTBOX_GetAscii();
+                sprintf(String, "%.3s.%.3s  ",ascii, ascii + 3);
+                UI_PrintString(String, menu_item_x1, menu_item_x2, 1, 8);
             }
 
-            if (gSetting_set_gui)
-            {
-                const char *bandWidthNames[] = {"W", "N", "N+"};
-                UI_PrintStringSmallNormal(bandWidthNames[vfoInfo->CHANNEL_BANDWIDTH + narrower], LCD_WIDTH + 80, 0, line + 1);
-            }
-            else
-            {
-                const char *bandWidthNames[] = {"WIDE", "NAR", "NAR+"};
-                GUI_DisplaySmallest(bandWidthNames[vfoInfo->CHANNEL_BANDWIDTH + narrower], 91, line == 0 ? 17 : 49, false, true);
-            }
-        #else
-            if (gSetting_set_gui)
-            {
-                const char *bandWidthNames[] = {"W", "N"};
-                UI_PrintStringSmallNormal(bandWidthNames[vfoInfo->CHANNEL_BANDWIDTH], LCD_WIDTH + 80, 0, line + 1);
-            }
-            else
-            {
-                const char *bandWidthNames[] = {"WIDE", "NAR"};
-                GUI_DisplaySmallest(bandWidthNames[vfoInfo->CHANNEL_BANDWIDTH], 91, line == 0 ? 17 : 49, false, true);
-            }
-        #endif
-#else
-        if (vfoInfo->CHANNEL_BANDWIDTH == BANDWIDTH_NARROW)
-            UI_PrintStringSmallNormal("N", LCD_WIDTH + 70, 0, line + 1);
-#endif
+            UI_PrintString("MHz",  menu_item_x1, menu_item_x2, 3, 8);
 
-#ifdef ENABLE_DTMF_CALLING
-        // show the DTMF decoding symbol
-        if (vfoInfo->DTMF_DECODING_ENABLE || gSetting_KILLED)
-            UI_PrintStringSmallNormal("DTMF", LCD_WIDTH + 78, 0, line + 1);
-#endif
+            already_printed = true;
+            break;
+
+        case MENU_W_N:
+            strcpy(String, gSubMenu_W_N[gSubMenuSelection]);
+            break;
 
 #ifndef ENABLE_FEAT_F4HWN
-        // show the audio scramble symbol
-        if (vfoInfo->SCRAMBLING_TYPE > 0 && gSetting_ScrambleEnable)
-            UI_PrintStringSmallNormal("SCR", LCD_WIDTH + 106, 0, line + 1);
-#endif
-
-#ifdef ENABLE_FEAT_F4HWN
-        /*
-        if(isMainVFO)   
-        {
-            if(gMonitor)
-            {
-                sprintf(String, "%s", "MONI");
-            }
-            
-            if (gSetting_set_gui)
-            {
-                if(!gMonitor)
-                {
-                    sprintf(String, "SQL%d", gEeprom.SQUELCH_LEVEL);
-                }
-                UI_PrintStringSmallNormal(String, LCD_WIDTH + 98, 0, line + 1);
-            }
-            else
-            {
-                if(!gMonitor)
-                {
-                    sprintf(String, "SQL%d", gEeprom.SQUELCH_LEVEL);
-                }
-                GUI_DisplaySmallest(String, 110, line == 0 ? 17 : 49, false, true);
-            }
-        }
-        */
-        if (isMainVFO) {
-           if (gMonitor) {
-                strcpy(String, "MONI");
-           } else {
-                sprintf(String, "SQL%d", gEeprom.SQUELCH_LEVEL);
-           }
-
-           if (gSetting_set_gui) {
-                UI_PrintStringSmallNormal(String, LCD_WIDTH + 98, 0, line + 1);
-           } else {
-                GUI_DisplaySmallest(String, 110, line == 0 ? 17 : 49, false, true);
-           }
-        }
-#endif
-    }
-
-#ifdef ENABLE_AGC_SHOW_DATA
-    center_line = CENTER_LINE_IN_USE;
-    UI_MAIN_PrintAGC(false);
-#endif
-
-    if (center_line == CENTER_LINE_NONE)
-    {   // we're free to use the middle line
-
-        const bool rx = FUNCTION_IsRx();
-
-#ifdef ENABLE_AUDIO_BAR
-        if (gSetting_mic_bar && gCurrentFunction == FUNCTION_TRANSMIT) {
-            center_line = CENTER_LINE_AUDIO_BAR;
-            UI_DisplayAudioBar();
-        }
-        else
-#endif
-
-#if defined(ENABLE_AM_FIX) && defined(ENABLE_AM_FIX_SHOW_DATA)
-        if (rx && gEeprom.VfoInfo[gEeprom.RX_VFO].Modulation == MODULATION_AM && gSetting_AM_fix)
-        {
-            if (gScreenToDisplay != DISPLAY_MAIN
-#ifdef ENABLE_DTMF_CALLING
-                || gDTMF_CallState != DTMF_CALL_STATE_NONE
-#endif
-                )
-                return;
-
-            center_line = CENTER_LINE_AM_FIX_DATA;
-            AM_fix_print_data(gEeprom.RX_VFO, String);
-            UI_PrintStringSmallNormal(String, 2, 0, 3);
-        }
-        else
-#endif
-
-#ifdef ENABLE_RSSI_BAR
-        if (rx) {
-            center_line = CENTER_LINE_RSSI;
-            DisplayRSSIBar(false);
-        }
-        else
-#endif
-        if (rx || gCurrentFunction == FUNCTION_FOREGROUND || gCurrentFunction == FUNCTION_POWER_SAVE)
-        {
+        case MENU_SCR:
+            strcpy(String, gSubMenu_SCRAMBLER[gSubMenuSelection]);
             #if 1
-                if (gSetting_live_DTMF_decoder && gDTMF_RX_live[0] != 0)
-                {   // show live DTMF decode
-                    const unsigned int len = strlen(gDTMF_RX_live);
-                    const unsigned int idx = (len > (17 - 5)) ? len - (17 - 5) : 0;  // limit to last 'n' chars
-
-                    if (gScreenToDisplay != DISPLAY_MAIN
-#ifdef ENABLE_DTMF_CALLING
-                        || gDTMF_CallState != DTMF_CALL_STATE_NONE
-#endif
-                        )
-                        return;
-
-                    center_line = CENTER_LINE_DTMF_DEC;
-
-                    sprintf(String, "DTMF %s", gDTMF_RX_live + idx);
-#ifdef ENABLE_FEAT_F4HWN
-                    if (isMainOnly())
-                    {
-                        UI_PrintStringSmallNormal(String, 2, 0, 5);
-                    }
-                    else
-                    {
-                        UI_PrintStringSmallNormal(String, 2, 0, 3);
-                    }
-#else
-                    UI_PrintStringSmallNormal(String, 2, 0, 3);
-
-#endif
-                }
-            #else
-                if (gSetting_live_DTMF_decoder && gDTMF_RX_index > 0)
-                {   // show live DTMF decode
-                    const unsigned int len = gDTMF_RX_index;
-                    const unsigned int idx = (len > (17 - 5)) ? len - (17 - 5) : 0;  // limit to last 'n' chars
-
-                    if (gScreenToDisplay != DISPLAY_MAIN ||
-                        gDTMF_CallState != DTMF_CALL_STATE_NONE)
-                        return;
-
-                    center_line = CENTER_LINE_DTMF_DEC;
-
-                    sprintf(String, "DTMF %s", gDTMF_RX_live + idx);
-                    UI_PrintStringSmallNormal(String, 2, 0, 3);
-                }
+                if (gSubMenuSelection > 0 && gSetting_ScrambleEnable)
+                    BK4819_EnableScramble(gSubMenuSelection - 1);
+                else
+                    BK4819_DisableScramble();
             #endif
-
-#ifdef ENABLE_SHOW_CHARGE_LEVEL
-            else if (gChargingWithTypeC)
-            {   // charging .. show the battery state
-                if (gScreenToDisplay != DISPLAY_MAIN
-#ifdef ENABLE_DTMF_CALLING
-                    || gDTMF_CallState != DTMF_CALL_STATE_NONE
+            break;
 #endif
-                    )
-                    return;
 
-                center_line = CENTER_LINE_CHARGE_DATA;
+        case MENU_VOX:
+            #ifdef ENABLE_VOX
+                sprintf(String, gSubMenuSelection == 0 ? gSubMenu_OFF_ON[0] : "%u", gSubMenuSelection);
+            #else
+                strcpy(String, gSubMenu_NA);
+            #endif
+            break;
 
-                sprintf(String, "Charge %u.%02uV %u%%",
-                    gBatteryVoltageAverage / 100, gBatteryVoltageAverage % 100,
-                    BATTERY_VoltsToPercent(gBatteryVoltageAverage));
-                UI_PrintStringSmallNormal(String, 2, 0, 3);
+        case MENU_ABR:
+            if(gSubMenuSelection == 0)
+            {
+                strcpy(String, gSubMenu_OFF_ON[0]);
             }
-#endif
-        }
-    }
+            else if(gSubMenuSelection < 61)
+            {
+                sprintf(String, "%02dm:%02ds", (((gSubMenuSelection) * 5) / 60), (((gSubMenuSelection) * 5) % 60));
+                #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+                //ST7565_Gauge(4, 1, 60, gSubMenuSelection);
+                gaugeLine = 4;
+                gaugeMin = 1;
+                gaugeMax = 60;
+                #endif
+            }
+            else
+            {
+                strcpy(String, "ON");
+            }
 
-#ifdef ENABLE_FEAT_F4HWN
-    //#ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
-    //if(gEeprom.MENU_LOCK == false)
-    //{
-    //#endif
-    if (isMainOnly() && !gDTMF_InputMode)
-    {
-        sprintf(String, "VFO %s", activeTxVFO ? "B" : "A");
-        UI_PrintStringSmallBold(String, 92, 0, 6);
-        for (uint8_t i = 92; i < 128; i++)
-        {
-            gFrameBuffer[6][i] ^= 0x7F;
-        }
-    }
-    //#ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
-    //}
-    //#endif
+            // Obsolete ???
+            //if(BACKLIGHT_GetBrightness() < 4)
+            //    BACKLIGHT_SetBrightness(4);
+            break;
+
+        case MENU_ABR_MIN:
+        case MENU_ABR_MAX:
+            sprintf(String, "%d", gSubMenuSelection);
+            if(gIsInSubMenu)
+                BACKLIGHT_SetBrightness(gSubMenuSelection);
+            // Obsolete ???
+            //else if(BACKLIGHT_GetBrightness() < 4)
+            //    BACKLIGHT_SetBrightness(4);
+            break;
+
+        case MENU_AM:
+            strcpy(String, gModulationStr[gSubMenuSelection]);
+            break;
+
+        case MENU_AUTOLK:
+            if (gSubMenuSelection == 0)
+                strcpy(String, gSubMenu_OFF_ON[0]);
+            else
+            {
+                sprintf(String, "%02dm:%02ds", ((gSubMenuSelection * 15) / 60), ((gSubMenuSelection * 15) % 60));
+                #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+                //ST7565_Gauge(4, 1, 40, gSubMenuSelection);
+                gaugeLine = 4;
+                gaugeMin = 1;
+                gaugeMax = 40;
+                #endif
+            }
+            break;
+
+        case MENU_COMPAND:
+        case MENU_ABR_ON_TX_RX:
+            strcpy(String, gSubMenu_RX_TX[gSubMenuSelection]);
+            break;
+
+        #ifndef ENABLE_FEAT_F4HWN
+            #ifdef ENABLE_AM_FIX
+                case MENU_AM_FIX:
+            #endif
+        #endif
+        case MENU_BCL:
+        case MENU_BEEP:
+        case MENU_S_ADD1:
+        case MENU_S_ADD2:
+        case MENU_S_ADD3:
+        case MENU_STE:
+        case MENU_D_ST:
+#ifdef ENABLE_DTMF_CALLING
+        case MENU_D_DCD:
 #endif
+        case MENU_D_LIVE_DEC:
+        #ifdef ENABLE_NOAA
+            case MENU_NOAA_S:
+        #endif
+#ifndef ENABLE_FEAT_F4HWN
+        case MENU_350TX:
+        case MENU_200TX:
+        case MENU_500TX:
+#endif
+        case MENU_350EN:
+#ifndef ENABLE_FEAT_F4HWN
+        case MENU_SCREN:
+#endif
+#ifdef ENABLE_FEAT_F4HWN
+        case MENU_SET_TMR:
+#endif
+            strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
+            break;
+
+        case MENU_MEM_CH:
+        case MENU_1_CALL:
+        case MENU_DEL_CH:
+        {
+            const bool valid = RADIO_CheckValidChannel(gSubMenuSelection, false, 0);
+
+            UI_GenerateChannelStringEx(String, valid, gSubMenuSelection);
+            UI_PrintString(String, menu_item_x1, menu_item_x2, 0, 8);
+
+            if (valid && !gAskForConfirmation)
+            {   // show the frequency so that the user knows the channels frequency
+                const uint32_t frequency = SETTINGS_FetchChannelFrequency(gSubMenuSelection);
+                sprintf(String, "%u.%05u", frequency / 100000, frequency % 100000);
+                UI_PrintString(String, menu_item_x1, menu_item_x2, 4, 8);
+            }
+
+            SETTINGS_FetchChannelName(String, gSubMenuSelection);
+            UI_PrintString(String[0] ? String : "--", menu_item_x1, menu_item_x2, 2, 8);
+            already_printed = true;
+            break;
+        }
+
+        case MENU_MEM_NAME:
+        {
+            const bool valid = RADIO_CheckValidChannel(gSubMenuSelection, false, 0);
+
+            UI_GenerateChannelStringEx(String, valid, gSubMenuSelection);
+            UI_PrintString(String, menu_item_x1, menu_item_x2, 0, 8);
+
+            if (valid)
+            {
+                const uint32_t frequency = SETTINGS_FetchChannelFrequency(gSubMenuSelection);
+
+                //if (!gIsInSubMenu || edit_index < 0)
+                if (!gIsInSubMenu)
+                    edit_index = -1;
+                if (edit_index < 0)
+                {   // show the channel name
+                    SETTINGS_FetchChannelName(String, gSubMenuSelection);
+                    char *pPrintStr = String[0] ? String : "--";
+                    UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 2, 8);
+                }
+                else
+                {   // show the channel name being edited
+                    //UI_PrintString(edit, menu_item_x1, 0, 2, 8);
+                    UI_PrintString(edit, menu_item_x1, menu_item_x2, 2, 8);
+                    if (edit_index < 10)
+                        //UI_PrintString("^", menu_item_x1 + (8 * edit_index), 0, 4, 8);  // show the cursor
+                        UI_PrintString("^", menu_item_x1 - 1 + (8 * edit_index),0, 4, 8); // show the cursor
+                }
+
+                if (!gAskForConfirmation)
+                {   // show the frequency so that the user knows the channels frequency
+                    sprintf(String, "%u.%05u", frequency / 100000, frequency % 100000);
+                    UI_PrintString(String, menu_item_x1, menu_item_x2, 4 + (gIsInSubMenu && edit_index >= 0), 8);
+                }
+            }
+
+            already_printed = true;
+            break;
+        }
 
 #ifdef ENABLE_FOX
-    if (gFox.enabled)
-    {   // fox countdown replaces the bottom line
-        memset(gFrameBuffer[6], 0, LCD_WIDTH);
-        sprintf(String, "FOX NEXT TX %us", FOX_SecondsToGo());
-        UI_PrintStringSmallNormal(String, 0, LCD_WIDTH - 1, 6);
+        case MENU_FOX:
+            strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection ? 1 : 0]);
+            break;
+        case MENU_FOX_TIME:
+            sprintf(String, "%ds", gSubMenuSelection);
+            break;
+        case MENU_FOX_RAND:
+            if (gSubMenuSelection == 0)
+                strcpy(String, gSubMenu_OFF_ON[0]);
+            else
+                sprintf(String, "0-%ds", gSubMenuSelection);
+            break;
+        case MENU_FOX_WPM:
+            sprintf(String, "%dWPM", gSubMenuSelection);
+            break;
+        case MENU_FOX_TONE:
+            sprintf(String, "%dHz", gSubMenuSelection);
+            break;
+        case MENU_FOX_CALL:
+        case MENU_FOX_MSG:
+        {   // 10 characters per line, cursor shown by inverting the character cell
+            const bool  editing = gIsInSubMenu && edit_index >= 0;
+            const char *t = editing ? edit : (UI_MENU_GetCurrentMenuId() == MENU_FOX_CALL ? gFox.callsign : gFox.message);
+            char line[11];
+            for (unsigned int row = 0; row < 2; row++)
+            {
+                memset(line, 0, sizeof(line));
+                if (strlen(t) > row * 10)
+                    strncpy(line, t + row * 10, 10);
+                UI_PrintString(line, menu_item_x1, 0, 1 + row * 2, 8);
+            }
+            if (!editing && t[0] == 0)
+                UI_PrintString("--", menu_item_x1, 0, 1, 8);
+            if (editing && edit_index < (int)strlen(edit))
+            {
+                const unsigned int x = menu_item_x1 + 8 * (edit_index % 10);
+                const unsigned int l = 1 + 2 * (edit_index / 10);
+                for (unsigned int k = 0; k < 8; k++)
+                {
+                    gFrameBuffer[l][x + k]     ^= 0xFF;
+                    gFrameBuffer[l + 1][x + k] ^= 0xFF;
+                }
+            }
+            already_printed = true;
+            break;
+        }
+#endif
+
+        case MENU_SAVE:
+            sprintf(String, gSubMenuSelection == 0 ? gSubMenu_OFF_ON[0] : "1:%u", gSubMenuSelection);
+            break;
+
+        case MENU_TDR:
+            strcpy(String, gSubMenu_RXMode[gSubMenuSelection]);
+            break;
+
+        case MENU_TOT:
+            sprintf(String, "%02dm:%02ds", (((gSubMenuSelection + 1) * 5) / 60), (((gSubMenuSelection + 1) * 5) % 60));
+            #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+            //ST7565_Gauge(4, 5, 179, gSubMenuSelection);
+            gaugeLine = 4;
+            gaugeMin = 5;
+            gaugeMax = 179;
+            #endif
+            break;
+
+        #ifdef ENABLE_VOICE
+            case MENU_VOICE:
+                strcpy(String, gSubMenu_VOICE[gSubMenuSelection]);
+                break;
+        #endif
+
+        case MENU_SC_REV:
+            if(gSubMenuSelection == 0)
+            {
+                strcpy(String, "STOP");
+            }
+            else if(gSubMenuSelection < 81)
+            {
+                sprintf(String, "CARRIER\n%02ds:%03dms", ((gSubMenuSelection * 250) / 1000), ((gSubMenuSelection * 250) % 1000));
+                #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+                //ST7565_Gauge(5, 1, 80, gSubMenuSelection);
+                gaugeLine = 5;
+                gaugeMin = 1;
+                gaugeMax = 80;
+                #endif
+            }
+            else
+            {
+                sprintf(String, "TIMEOUT\n%02dm:%02ds", (((gSubMenuSelection - 80) * 5) / 60), (((gSubMenuSelection - 80) * 5) % 60));
+                #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+                //ST7565_Gauge(5, 80, 104, gSubMenuSelection);
+                gaugeLine = 5;
+                gaugeMin = 80;
+                gaugeMax = 104;
+                #endif
+            }
+            break;
+
+        case MENU_MDF:
+            strcpy(String, gSubMenu_MDF[gSubMenuSelection]);
+            break;
+
+        case MENU_RP_STE:
+            sprintf(String, gSubMenuSelection == 0 ? gSubMenu_OFF_ON[0] : "%u*100ms", gSubMenuSelection);
+            break;
+
+        case MENU_S_LIST:
+            if (gSubMenuSelection == 0)
+                strcpy(String, "LIST [0]\nNO LIST");
+            else if (gSubMenuSelection < 4)
+                sprintf(String, "LIST [%u]", gSubMenuSelection);
+            else if (gSubMenuSelection == 4)
+                strcpy(String, "LISTS\n[1, 2, 3]");
+            else if (gSubMenuSelection == 5)
+                strcpy(String, "ALL");
+            break;
+
+        #ifdef ENABLE_ALARM
+            case MENU_AL_MOD:
+                sprintf(String, gSubMenu_AL_MOD[gSubMenuSelection]);
+                break;
+        #endif
+
+#ifdef ENABLE_DTMF_CALLING
+        case MENU_ANI_ID:
+            strcpy(String, gEeprom.ANI_DTMF_ID);
+            break;
+#endif
+        case MENU_UPCODE:
+            sprintf(String, "%.8s\n%.8s", gEeprom.DTMF_UP_CODE, gEeprom.DTMF_UP_CODE + 8);
+            break;
+
+        case MENU_DWCODE:
+            sprintf(String, "%.8s\n%.8s", gEeprom.DTMF_DOWN_CODE, gEeprom.DTMF_DOWN_CODE + 8);
+            break;
+
+#ifdef ENABLE_DTMF_CALLING
+        case MENU_D_RSP:
+            strcpy(String, gSubMenu_D_RSP[gSubMenuSelection]);
+            break;
+
+        case MENU_D_HOLD:
+            sprintf(String, "%ds", gSubMenuSelection);
+            break;
+#endif
+        case MENU_D_PRE:
+            sprintf(String, "%d*10ms", gSubMenuSelection);
+            break;
+
+        case MENU_PTT_ID:
+            strcpy(String, gSubMenu_PTT_ID[gSubMenuSelection]);
+            break;
+
+        case MENU_BAT_TXT:
+            strcpy(String, gSubMenu_BAT_TXT[gSubMenuSelection]);
+            break;
+
+#ifdef ENABLE_DTMF_CALLING
+        case MENU_D_LIST:
+            gIsDtmfContactValid = DTMF_GetContact((int)gSubMenuSelection - 1, Contact);
+            if (!gIsDtmfContactValid)
+                strcpy(String, "NULL");
+            else
+                memcpy(String, Contact, 8);
+            break;
+#endif
+
+        case MENU_PONMSG:
+            strcpy(String, gSubMenu_PONMSG[gSubMenuSelection]);
+            break;
+
+        case MENU_ROGER:
+            strcpy(String, gSubMenu_ROGER[gSubMenuSelection]);
+            break;
+
+        case MENU_VOL:
+#ifdef ENABLE_FEAT_F4HWN
+            sprintf(String, "%s\n%s",
+                AUTHOR_STRING_2,
+                VERSION_STRING_2
+            );
+#else
+            sprintf(String, "%u.%02uV\n%u%%",
+                gBatteryVoltageAverage / 100, gBatteryVoltageAverage % 100,
+                BATTERY_VoltsToPercent(gBatteryVoltageAverage));
+#endif
+            break;
+
+        case MENU_RESET:
+            strcpy(String, gSubMenu_RESET[gSubMenuSelection]);
+            break;
+
+        case MENU_F_LOCK:
+#ifdef ENABLE_FEAT_F4HWN
+            if(!gIsInSubMenu && gUnlockAllTxConfCnt>0 && gUnlockAllTxConfCnt<3)
+#else
+            if(!gIsInSubMenu && gUnlockAllTxConfCnt>0 && gUnlockAllTxConfCnt<10)
+#endif
+                strcpy(String, "READ\nMANUAL");
+            else
+                strcpy(String, gSubMenu_F_LOCK[gSubMenuSelection]);
+            break;
+
+        #ifdef ENABLE_F_CAL_MENU
+            case MENU_F_CALI:
+                {
+                    const uint32_t value   = 22656 + gSubMenuSelection;
+                    const uint32_t xtal_Hz = (0x4f0000u + value) * 5;
+
+                    writeXtalFreqCal(gSubMenuSelection, false);
+
+                    sprintf(String, "%d\n%u.%06u\nMHz",
+                        gSubMenuSelection,
+                        xtal_Hz / 1000000, xtal_Hz % 1000000);
+                }
+                break;
+        #endif
+
+        case MENU_BATCAL:
+        {
+            const uint16_t vol = (uint32_t)gBatteryVoltageAverage * gBatteryCalibration[3] / gSubMenuSelection;
+            sprintf(String, "%u.%02uV\n%u", vol / 100, vol % 100, gSubMenuSelection);
+            break;
+        }
+
+        case MENU_BATTYP:
+            strcpy(String, gSubMenu_BATTYP[gSubMenuSelection]);
+            break;
+
+        case MENU_F1SHRT:
+        case MENU_F1LONG:
+        case MENU_F2SHRT:
+        case MENU_F2LONG:
+        case MENU_MLONG:
+            strcpy(String, gSubMenu_SIDEFUNCTIONS[gSubMenuSelection].name);
+            break;
+
+#ifdef ENABLE_FEAT_F4HWN_SLEEP
+        case MENU_SET_OFF:
+            if(gSubMenuSelection == 0)
+            {
+                strcpy(String, gSubMenu_OFF_ON[0]);
+            }
+            else if(gSubMenuSelection < 121)
+            {
+                sprintf(String, "%dh:%02dm", (gSubMenuSelection / 60), (gSubMenuSelection % 60));
+                #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+                //ST7565_Gauge(4, 1, 120, gSubMenuSelection);
+                gaugeLine = 4;
+                gaugeMin = 1;
+                gaugeMax = 120;
+                #endif
+            }
+            break;
+#endif
+
+#ifdef ENABLE_FEAT_F4HWN
+        case MENU_SET_PWR:
+            sprintf(String, "%s\n%sW", gSubMenu_TXP[gSubMenuSelection + 1], gSubMenu_SET_PWR[gSubMenuSelection]);
+            break;
+    
+        case MENU_SET_PTT:
+            strcpy(String, gSubMenu_SET_PTT[gSubMenuSelection]);
+            break;
+
+        case MENU_SET_TOT:
+        case MENU_SET_EOT:
+            strcpy(String, gSubMenu_SET_TOT[gSubMenuSelection]); // Same as SET_TOT
+            break;
+
+        case MENU_SET_CTR:
+            #ifdef ENABLE_FEAT_F4HWN_CTR
+                sprintf(String, "%d", gSubMenuSelection);
+                gSetting_set_ctr = gSubMenuSelection;
+                ST7565_ContrastAndInv();
+            #else
+                strcpy(String, gSubMenu_NA);
+            #endif
+            break;
+
+        case MENU_SET_INV:
+            #ifdef ENABLE_FEAT_F4HWN_INV
+                strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
+                ST7565_ContrastAndInv();
+            #else
+                strcpy(String, gSubMenu_NA);
+            #endif
+            break;
+
+        case MENU_TX_LOCK:
+            if(TX_freq_check(gEeprom.VfoInfo[gEeprom.TX_VFO].pTX->Frequency) == 0)
+            {
+                strcpy(String, "Inside\nF Lock\nPlan");
+            }
+            else
+            {
+                strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
+            }
+            break;
+
+        case MENU_SET_LCK:
+            strcpy(String, gSubMenu_SET_LCK[gSubMenuSelection]);
+            break;
+
+        case MENU_SET_MET:
+        case MENU_SET_GUI:
+            strcpy(String, gSubMenu_SET_MET[gSubMenuSelection]); // Same as SET_MET
+            break;
+
+        #ifdef ENABLE_FEAT_F4HWN_NARROWER
+            case MENU_SET_NFM:
+                strcpy(String, gSubMenu_SET_NFM[gSubMenuSelection]);
+                break;
+        #endif
+
+        #ifdef ENABLE_FEAT_F4HWN_VOL
+            case MENU_SET_VOL:
+                if(gSubMenuSelection == 0)
+                {
+                    strcpy(String, gSubMenu_OFF_ON[0]);
+                }
+                else if(gSubMenuSelection < 64)
+                {
+                    sprintf(String, "%02u", gSubMenuSelection);
+                    #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+                    //ST7565_Gauge(4, 1, 63, gSubMenuSelection);
+                    gaugeLine = 4;
+                    gaugeMin = 1;
+                    gaugeMax = 63;
+                    #endif
+                }
+                gEeprom.VOLUME_GAIN = gSubMenuSelection;
+                BK4819_WriteRegister(BK4819_REG_48,
+                    (11u << 12)                |     // ??? .. 0 ~ 15, doesn't seem to make any difference
+                    ( 0u << 10)                |     // AF Rx Gain-1
+                    (gEeprom.VOLUME_GAIN << 4) |     // AF Rx Gain-2
+                    (gEeprom.DAC_GAIN    << 0));     // AF DAC Gain (after Gain-1 and Gain-2)
+                break;
+        #endif
+
+        #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
+            case MENU_SET_KEY:
+                strcpy(String, gSubMenu_SET_KEY[gSubMenuSelection]);
+                break;                
+        #endif
+#endif
+
+    }
+
+    #if !defined(ENABLE_SPECTRUM) || !defined(ENABLE_FMRADIO)
+    if(gaugeLine != 0)
+    {
+        ST7565_Gauge(gaugeLine, gaugeMin, gaugeMax, gSubMenuSelection);
+    }
+    #endif
+
+    if (!already_printed)
+    {   // we now do multi-line text in a single string
+
+        unsigned int y;
+        unsigned int lines = 1;
+        unsigned int len   = strlen(String);
+        bool         small = false;
+
+        if (len > 0)
+        {
+            // count number of lines
+            for (i = 0; i < len; i++)
+            {
+                if (String[i] == '\n' && i < (len - 1))
+                {   // found new line char
+                    lines++;
+                    String[i] = 0;  // null terminate the line
+                }
+            }
+
+            if (lines > 3)
+            {   // use small text
+                small = true;
+                if (lines > 7)
+                    lines = 7;
+            }
+
+            // center vertically'ish
+            /*
+            if (small)
+                y = 3 - ((lines + 0) / 2);  // untested
+            else
+                y = 2 - ((lines + 0) / 2);
+            */
+
+            y = (small ? 3 : 2) - (lines / 2); 
+
+            // only for SysInf
+            if(UI_MENU_GetCurrentMenuId() == MENU_VOL)
+            {
+                sprintf(edit, "%u.%02uV %u%%",
+                    gBatteryVoltageAverage / 100, gBatteryVoltageAverage % 100,
+                    BATTERY_VoltsToPercent(gBatteryVoltageAverage)
+                );
+
+                UI_PrintStringSmallNormal(edit, 54, 127, 1);
+
+                #ifdef ENABLE_FEAT_F4HWN
+                    UI_PrintStringSmallNormal(Edition, 54, 127, 6);
+                #endif
+
+                y = 2;
+            }
+
+            // draw the text lines
+            for (i = 0; i < len && lines > 0; lines--)
+            {
+                if (small)
+                    UI_PrintStringSmallNormal(String + i, menu_item_x1, menu_item_x2, y);
+                else
+                    UI_PrintString(String + i, menu_item_x1, menu_item_x2, y, 8);
+
+                // look for start of next line
+                while (i < len && String[i] >= 32)
+                    i++;
+
+                // hop over the null term char(s)
+                while (i < len && String[i] < 32)
+                    i++;
+
+                y += small ? 1 : 2;
+            }
+        }
+    }
+
+    if (UI_MENU_GetCurrentMenuId() == MENU_SLIST1 || UI_MENU_GetCurrentMenuId() == MENU_SLIST2 || UI_MENU_GetCurrentMenuId() == MENU_SLIST3)
+    {
+        i = UI_MENU_GetCurrentMenuId() - MENU_SLIST1;
+
+        char *pPrintStr = String;
+
+        if (gSubMenuSelection < 0) {
+            pPrintStr = "NULL";
+        } else {
+            UI_GenerateChannelStringEx(String, true, gSubMenuSelection);
+            pPrintStr = String;
+        }
+
+        // channel number
+        UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 0, 8);
+
+        SETTINGS_FetchChannelName(String, gSubMenuSelection);
+        pPrintStr = String[0] ? String : "--";
+
+        // channel name and scan-list
+        if (gSubMenuSelection < 0 || !gEeprom.SCAN_LIST_ENABLED[i]) {
+            UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 2, 8);
+        } else {
+            /*
+            UI_PrintStringSmallNormal(pPrintStr, menu_item_x1, menu_item_x2, 2);
+
+            if (IS_MR_CHANNEL(gEeprom.SCANLIST_PRIORITY_CH1[i])) {
+                sprintf(String, "PRI%d:%u", 1, gEeprom.SCANLIST_PRIORITY_CH1[i] + 1);
+                UI_PrintString(String, menu_item_x1, menu_item_x2, 3, 8);
+            }
+
+            if (IS_MR_CHANNEL(gEeprom.SCANLIST_PRIORITY_CH2[i])) {
+                sprintf(String, "PRI%d:%u", 2, gEeprom.SCANLIST_PRIORITY_CH2[i] + 1);
+                UI_PrintString(String, menu_item_x1, menu_item_x2, 5, 8);
+            }
+            */
+
+            UI_PrintStringSmallNormal(pPrintStr, menu_item_x1, menu_item_x2, 2);
+
+            for (uint8_t pri = 1; pri <= 2; pri++) {
+                uint8_t channel = (pri == 1) ? gEeprom.SCANLIST_PRIORITY_CH1[i] : gEeprom.SCANLIST_PRIORITY_CH2[i];
+
+                if (IS_MR_CHANNEL(channel)) {
+                    sprintf(String, "PRI%d:%u", pri, channel + 1);
+                    UI_PrintString(String, menu_item_x1, menu_item_x2, pri * 2 + 1, 8);
+                }
+            }
+
+        }
+    }
+
+    if ((UI_MENU_GetCurrentMenuId() == MENU_R_CTCS || UI_MENU_GetCurrentMenuId() == MENU_R_DCS) && gCssBackgroundScan)
+        UI_PrintString("SCAN", menu_item_x1, menu_item_x2, 4, 8);
+
+#ifdef ENABLE_DTMF_CALLING
+    if (UI_MENU_GetCurrentMenuId() == MENU_D_LIST && gIsDtmfContactValid) {
+        Contact[11] = 0;
+        memcpy(&gDTMF_ID, Contact + 8, 4);
+        sprintf(String, "ID:%4s", gDTMF_ID);
+        UI_PrintString(String, menu_item_x1, menu_item_x2, 4, 8);
     }
 #endif
+
+    if (UI_MENU_GetCurrentMenuId() == MENU_R_CTCS ||
+        UI_MENU_GetCurrentMenuId() == MENU_T_CTCS ||
+        UI_MENU_GetCurrentMenuId() == MENU_R_DCS  ||
+        UI_MENU_GetCurrentMenuId() == MENU_T_DCS
+#ifdef ENABLE_DTMF_CALLING
+        || UI_MENU_GetCurrentMenuId() == MENU_D_LIST
+#endif
+    ) {
+        sprintf(String, "%2d", gSubMenuSelection);
+        UI_PrintStringSmallNormal(String, 105, 0, 0);
+    }
+
+    if ((UI_MENU_GetCurrentMenuId() == MENU_RESET    ||
+         UI_MENU_GetCurrentMenuId() == MENU_MEM_CH   ||
+         UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME ||
+#ifdef ENABLE_FOX
+         UI_MENU_GetCurrentMenuId() == MENU_FOX_CALL ||
+         UI_MENU_GetCurrentMenuId() == MENU_FOX_MSG ||
+#endif
+         UI_MENU_GetCurrentMenuId() == MENU_DEL_CH) && gAskForConfirmation)
+    {   // display confirmation
+        char *pPrintStr = (gAskForConfirmation == 1) ? "SURE?" : "WAIT!";
+        UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 5, 8);
+    }
 
     ST7565_BlitFullScreen();
 }
-
-// ***************************************************************************
