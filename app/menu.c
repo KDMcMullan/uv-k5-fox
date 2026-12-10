@@ -41,6 +41,28 @@
 #include "ui/inputbox.h"
 #include "ui/menu.h"
 #include "ui/ui.h"
+#ifdef ENABLE_FOX
+    #include "app/fox.h"
+#endif
+
+// ChName and the fox text items share the stock F4HWN channel name editor
+static bool MENU_IsTextItem(void)
+{
+#ifdef ENABLE_FOX
+    if (UI_MENU_GetCurrentMenuId() == MENU_FOX_CALL || UI_MENU_GetCurrentMenuId() == MENU_FOX_MSG)
+        return true;
+#endif
+    return UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME;
+}
+
+static int MENU_EditLen(void)
+{
+#ifdef ENABLE_FOX
+    if (UI_MENU_GetCurrentMenuId() == MENU_FOX_CALL) return FOX_CALL_MAX;
+    if (UI_MENU_GetCurrentMenuId() == MENU_FOX_MSG)  return FOX_MSG_MAX;
+#endif
+    return 10;
+}
 
 #ifndef ARRAY_SIZE
     #define ARRAY_SIZE(x) (sizeof(x) / sizeof(x[0]))
@@ -442,6 +464,15 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
         #endif
 #endif
 
+#ifdef ENABLE_FOX
+        case MENU_FOX:      *pMin = 0;                *pMax = 1;                break;
+        case MENU_FOX_TIME: *pMin = FOX_INTERVAL_MIN; *pMax = FOX_INTERVAL_MAX; break;
+        case MENU_FOX_RAND: *pMin = 0;                *pMax = FOX_RANDOM_MAX;   break;
+        case MENU_FOX_WPM:  *pMin = FOX_WPM_MIN;      *pMax = FOX_WPM_MAX;      break;
+        case MENU_FOX_TONE: *pMin = FOX_TONE_MIN;     *pMax = FOX_TONE_MAX;     break;
+        case MENU_FOX_CALL:
+        case MENU_FOX_MSG:  *pMin = 0;                *pMax = 0;                break;
+#endif
         default:
             return -1;
     }
@@ -466,6 +497,28 @@ void MENU_AcceptSetting(void)
     {
         default:
             return;
+
+#ifdef ENABLE_FOX
+        case MENU_FOX:      FOX_SetEnabled(gSubMenuSelection != 0);     FOX_SaveSettings(); return;
+        case MENU_FOX_TIME: gFox.interval = gSubMenuSelection;          FOX_SaveSettings(); return;
+        case MENU_FOX_RAND: gFox.random   = gSubMenuSelection;          FOX_SaveSettings(); return;
+        case MENU_FOX_WPM:  gFox.wpm      = gSubMenuSelection;          FOX_SaveSettings(); return;
+        case MENU_FOX_TONE: gFox.tone     = gSubMenuSelection;          FOX_SaveSettings(); return;
+        case MENU_FOX_CALL:
+        case MENU_FOX_MSG:
+        {
+            const int len = MENU_EditLen();
+            char *dst = (len == FOX_CALL_MAX) ? gFox.callsign : gFox.message;
+            int i;
+            for (i = 0; i < len && edit[i]; i++)
+                dst[i] = (edit[i] == '_') ? ' ' : edit[i];
+            dst[i] = 0;
+            while (i > 0 && dst[i - 1] == ' ')
+                dst[--i] = 0;
+            FOX_SaveSettings();
+            return;
+        }
+#endif
 
         case MENU_SQL:
             gEeprom.SQUELCH_LEVEL = gSubMenuSelection;
@@ -996,6 +1049,15 @@ void MENU_ShowCurrentSetting(void)
 {
     switch (UI_MENU_GetCurrentMenuId())
     {
+#ifdef ENABLE_FOX
+        case MENU_FOX:      gSubMenuSelection = gFox.enabled; break;
+        case MENU_FOX_TIME: gSubMenuSelection = gFox.interval; break;
+        case MENU_FOX_RAND: gSubMenuSelection = gFox.random; break;
+        case MENU_FOX_WPM:  gSubMenuSelection = gFox.wpm; break;
+        case MENU_FOX_TONE: gSubMenuSelection = gFox.tone; break;
+        case MENU_FOX_CALL:
+        case MENU_FOX_MSG:  gSubMenuSelection = 0; break;
+#endif
         case MENU_SQL:
             gSubMenuSelection = gEeprom.SQUELCH_LEVEL;
             break;
@@ -1434,16 +1496,16 @@ static void MENU_Key_0_to_9(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 
     gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;
 
-    if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && edit_index >= 0)
+    if (MENU_IsTextItem() && edit_index >= 0)
     {   // currently editing the channel name
 
-        if (edit_index < 10)
+        if (edit_index < MENU_EditLen())
         {
             if (Key <= KEY_9)
             {
                 edit[edit_index] = '0' + Key - KEY_0;
 
-                if (++edit_index >= 10)
+                if (++edit_index >= MENU_EditLen())
                 {   // exit edit
                     gFlagAcceptSetting  = false;
                     gAskForConfirmation = 1;
@@ -1693,18 +1755,25 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
         return;
     }
 
-    if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME)
+    if (MENU_IsTextItem())
     {
         if (edit_index < 0)
         {   // enter channel name edit mode
+#ifdef ENABLE_FOX
+            if (UI_MENU_GetCurrentMenuId() != MENU_MEM_NAME)
+                strcpy(edit, (MENU_EditLen() == FOX_CALL_MAX) ? gFox.callsign : gFox.message);
+            else
+#endif
+            {
             if (!RADIO_CheckValidChannel(gSubMenuSelection, false, 0))
                 return;
 
             SETTINGS_FetchChannelName(edit, gSubMenuSelection);
+            }
 
             // pad the channel name out with '_'
             edit_index = strlen(edit);
-            while (edit_index < 10)
+            while (edit_index < MENU_EditLen())
                 edit[edit_index++] = '_';
             edit[edit_index] = 0;
             edit_index = 0;  // 'edit_index' is going to be used as the cursor position
@@ -1715,10 +1784,10 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
             return;
         }
         else
-        if (edit_index >= 0 && edit_index < 10)
+        if (edit_index >= 0 && edit_index < MENU_EditLen())
         {   // editing the channel name characters
 
-            if (++edit_index < 10)
+            if (++edit_index < MENU_EditLen())
                 return; // next char
 
             // exit
@@ -1738,7 +1807,7 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
         if (UI_MENU_GetCurrentMenuId() == MENU_RESET  ||
             UI_MENU_GetCurrentMenuId() == MENU_MEM_CH ||
             UI_MENU_GetCurrentMenuId() == MENU_DEL_CH ||
-            UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME)
+            MENU_IsTextItem())
         {
             switch (gAskForConfirmation)
             {
@@ -1798,14 +1867,14 @@ static void MENU_Key_STAR(const bool bKeyPressed, const bool bKeyHeld)
 
     gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;
 
-    if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && edit_index >= 0)
+    if (MENU_IsTextItem() && edit_index >= 0)
     {   // currently editing the channel name
 
-        if (edit_index < 10)
+        if (edit_index < MENU_EditLen())
         {
             edit[edit_index] = '-';
 
-            if (++edit_index >= 10)
+            if (++edit_index >= MENU_EditLen())
             {   // exit edit
                 gFlagAcceptSetting  = false;
                 gAskForConfirmation = 1;
@@ -1846,9 +1915,9 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
     uint8_t Channel;
     bool    bCheckScanList;
 
-    if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && gIsInSubMenu && edit_index >= 0)
+    if (MENU_IsTextItem() && gIsInSubMenu && edit_index >= 0)
     {   // change the character
-        if (bKeyPressed && edit_index < 10 && Direction != 0)
+        if (bKeyPressed && edit_index < MENU_EditLen() && Direction != 0)
         {
             const char   unwanted[] = "$%&!\"':;?^`|{}";
             char         c          = edit[edit_index] + Direction;
@@ -1988,15 +2057,15 @@ void MENU_ProcessKeys(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
             MENU_Key_STAR(bKeyPressed, bKeyHeld);
             break;
         case KEY_F:
-            if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && edit_index >= 0)
+            if (MENU_IsTextItem() && edit_index >= 0)
             {   // currently editing the channel name
                 if (!bKeyHeld && bKeyPressed)
                 {
                     gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;
-                    if (edit_index < 10)
+                    if (edit_index < MENU_EditLen())
                     {
                         edit[edit_index] = ' ';
-                        if (++edit_index >= 10)
+                        if (++edit_index >= MENU_EditLen())
                         {   // exit edit
                             gFlagAcceptSetting  = false;
                             gAskForConfirmation = 1;

@@ -79,6 +79,10 @@
     #include "screenshot.h"
 #endif
 
+#ifdef ENABLE_FOX
+    #include "app/fox.h"
+#endif
+
 static bool flagSaveVfo;
 static bool flagSaveSettings;
 static bool flagSaveChannel;
@@ -1376,6 +1380,10 @@ void APP_TimeSlice10ms(void)
 
     if (gCurrentFunction != FUNCTION_POWER_SAVE || !gRxIdleMode)
         CheckRadioInterrupts();
+
+#ifdef ENABLE_FOX
+    FOX_Poll();
+#endif
 
     if (gCurrentFunction == FUNCTION_TRANSMIT)
     {   // transmitting
