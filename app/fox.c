@@ -17,12 +17,14 @@
 #include "driver/bk4819-regs.h"
 #include "driver/eeprom.h"
 #include "driver/keyboard.h"
+#include "driver/st7565.h"
 #include "driver/system.h"
 #include "functions.h"
 #include "misc.h"
 #include "radio.h"
 #include "ui/ui.h"
 #include "ui/menu.h"
+#include "ui/helper.h"
 
 FOX_Config_t      gFox;
 volatile uint32_t gFoxTick;
@@ -164,9 +166,24 @@ static bool FOX_Wait(uint16_t ms)
     return false;
 }
 
+// bottom line during TX: the text sent so far, newest character on the right
+#define FOX_SHOW_LEN 21                     // 128 px / 6 px small font
+static char gFoxShow[FOX_SHOW_LEN + 1];
+
+static void FOX_ShowChar(char c)
+{
+    memmove(gFoxShow, gFoxShow + 1, FOX_SHOW_LEN - 1);
+    gFoxShow[FOX_SHOW_LEN - 1] = (c >= 'a' && c <= 'z') ? c - ('a' - 'A') : c;
+    gFoxShow[FOX_SHOW_LEN] = 0;
+    memset(gFrameBuffer[6], 0, LCD_WIDTH);
+    UI_PrintStringSmallNormal(gFoxShow, 0, 0, 6);
+    ST7565_BlitLine(6);
+}
+
 static void FOX_SendText(const char *text, uint16_t unit)
 {
     for (; *text; text++) {
+        FOX_ShowChar(*text);
         uint8_t code = FOX_Code(*text);
 
         if (code == 0) {                    // space or unknown: word gap (7 = 3 + 4)
@@ -213,9 +230,14 @@ static void FOX_Transmit(void)
 
     const uint16_t unit = 1200 / gFox.wpm;
 
+    memset(gFoxShow, ' ', FOX_SHOW_LEN);
+    memset(gFrameBuffer[6], 0, LCD_WIDTH);
+    ST7565_BlitLine(6);
+
     if (!FOX_Wait(300)) {                   // carrier first, lets receivers open squelch
         FOX_SendText(gFox.message, unit);
         if (gFox.callsign[0]) {
+            FOX_ShowChar(' ');
             FOX_Wait(unit * 7);
             FOX_SendText(gFox.callsign, unit);
         }
