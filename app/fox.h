@@ -1,5 +1,4 @@
 /* Fox mode: periodic Morse beacon (callsign + message).
- * December 2026, K D McMullan, 2E0UMK   
  * Licence: Apache License, Version 2.0
  */
 #ifndef APP_FOX_H

@@ -1,8 +1,6 @@
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
- * Modified December 2026, K D McMullan, 2E0UMK
- *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -181,6 +179,9 @@ const t_menu_item MenuList[] =
     // hidden menu items from here on
     // enabled if pressing both the PTT and upper side button at power-on
     {"F Lock",      MENU_F_LOCK        },
+#ifdef ENABLE_FEAT_F4HWN
+    {"fAdmin",      MENU_FADMIN        },
+#endif
 #ifndef ENABLE_FEAT_F4HWN
     {"Tx 200",      MENU_200TX         }, // was "200TX"
     {"Tx 350",      MENU_350TX         }, // was "350TX"
@@ -1080,6 +1081,11 @@ void UI_DisplayMenu(void)
             strcpy(String, gSubMenu_RESET[gSubMenuSelection]);
             break;
 
+#ifdef ENABLE_FEAT_F4HWN
+        case MENU_FADMIN:
+            strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection ? 1 : 0]);
+            break;
+#endif
         case MENU_F_LOCK:
 #ifdef ENABLE_FEAT_F4HWN
             if(!gIsInSubMenu && gUnlockAllTxConfCnt>0 && gUnlockAllTxConfCnt<3)

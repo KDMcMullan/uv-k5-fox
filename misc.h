@@ -202,6 +202,9 @@ extern enum BacklightOnRxTx_t gSetting_backlight_on_tx_rx;
     extern bool              gSetting_mic_bar;
 #endif
 extern bool                  gSetting_live_DTMF_decoder;
+#ifdef ENABLE_FEAT_F4HWN
+    extern bool                  gSetting_fadmin;
+#endif
 extern uint8_t               gSetting_battery_text;
 
 extern bool                  gMonitor;
