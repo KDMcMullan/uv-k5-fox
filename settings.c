@@ -388,6 +388,11 @@ void SETTINGS_InitEEPROM(void)
         // Be aware, Data[3] is use by Spectrum
         // Warning
 
+        // Data[0] bit 4: DTMF remote frequency command (#6mmmkkk#).
+        // Off unless it has been switched on, which is what keeps the
+        // stock 0xFF block from enabling it.
+        gSetting_dtmf_freq = ((Data[0] & 0x10) == 0x10);
+
         // And set special session settings for actions
         gSetting_set_ptt_session = gSetting_set_ptt;
         gEeprom.KEY_LOCK_PTT = gSetting_set_lck;
@@ -816,6 +821,11 @@ void SETTINGS_SaveSettings(void)
     State[5] = ((tmp << 4) | (gSetting_set_ctr & 0x0F));
     State[6] = ((gSetting_set_tot << 4) | (gSetting_set_eot & 0x0F));
     State[7] = ((gSetting_set_pwr << 4) | (gSetting_set_ptt & 0x0F));
+
+    if (gSetting_dtmf_freq)
+        State[0] |= 0x10;
+    else
+        State[0] &= ~0x10;
 
     gEeprom.KEY_LOCK_PTT = gSetting_set_lck;
 
