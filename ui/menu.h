@@ -113,6 +113,9 @@ enum
 #endif
     MENU_RESET,
     MENU_F_LOCK,
+#ifdef ENABLE_FEAT_F4HWN
+    MENU_DTMF_F,
+#endif
 #ifndef ENABLE_FEAT_F4HWN
     MENU_200TX,
     MENU_350TX,
