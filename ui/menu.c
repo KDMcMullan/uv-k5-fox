@@ -180,7 +180,7 @@ const t_menu_item MenuList[] =
     // enabled if pressing both the PTT and upper side button at power-on
     {"F Lock",      MENU_F_LOCK        },
 #ifdef ENABLE_FEAT_F4HWN
-    {"DTMF_F",      MENU_DTMF_F        },
+    {"fAdmin",      MENU_FADMIN        },
 #endif
 #ifndef ENABLE_FEAT_F4HWN
     {"Tx 200",      MENU_200TX         }, // was "200TX"
@@ -1082,7 +1082,7 @@ void UI_DisplayMenu(void)
             break;
 
 #ifdef ENABLE_FEAT_F4HWN
-        case MENU_DTMF_F:
+        case MENU_FADMIN:
             strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection ? 1 : 0]);
             break;
 #endif
