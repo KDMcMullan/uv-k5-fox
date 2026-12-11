@@ -1,7 +1,5 @@
 /* Fox mode: periodic Morse beacon (callsign + message).
  *
- * December 2026, K D McMullan, 2E0UMK   
- *
  * Everything here runs in the main loop. The systick ISR only increments
  * gFoxTick. A transmission is sent in one blocking call with SYSTEM_DelayMs
  * timing (a 20 character message at 15 wpm is about 15 s); any key press aborts it.
@@ -207,16 +205,26 @@ static void FOX_SendText(const char *text, uint16_t unit)
     }
 }
 
-static void FOX_Transmit(void)
+static bool gFoxTxBusy;
+
+// One transmission: prepare, send the text, release. Returns false if TX was
+// refused (busy, battery, TX lock). The beacon and the DTMF remote both come
+// through here so their timing and the release sequence cannot drift apart.
+static bool FOX_Send(const char *text, const char *callsign, uint16_t unit)
 {
+    if (gFoxTxBusy)
+        return false;
+
+    gFoxTxBusy = true;
+
     if (gCurrentFunction == FUNCTION_POWER_SAVE)
         FUNCTION_Select(FUNCTION_FOREGROUND);
 
     RADIO_PrepareTX();
 
     if (gCurrentFunction != FUNCTION_TRANSMIT) {
-        FOX_Arm(10);                        // TX refused (busy, battery, TX lock): retry soon
-        return;
+        gFoxTxBusy = false;
+        return false;                       // TX refused
     }
 
     gTxTimerCountdown_500ms = 0;            // we end the transmission ourselves
@@ -228,18 +236,16 @@ static void FOX_Transmit(void)
     BK4819_SetAF(BK4819_AF_MUTE);
     BK4819_EnableTXLink();
 
-    const uint16_t unit = 1200 / gFox.wpm;
-
     memset(gFoxShow, ' ', FOX_SHOW_LEN);
     memset(gFrameBuffer[6], 0, LCD_WIDTH);
     ST7565_BlitLine(6);
 
     if (!FOX_Wait(300)) {                   // carrier first, lets receivers open squelch
-        FOX_SendText(gFox.message, unit);
-        if (gFox.callsign[0]) {
+        FOX_SendText(text, unit);
+        if (callsign && callsign[0]) {
             FOX_ShowChar(' ');
             FOX_Wait(unit * 7);
-            FOX_SendText(gFox.callsign, unit);
+            FOX_SendText(callsign, unit);
         }
     }
 
@@ -254,7 +260,27 @@ static void FOX_Transmit(void)
     RADIO_SetVfoState(VFO_STATE_NORMAL);
     gUpdateDisplay = true;
 
-    FOX_Arm(FOX_NextInterval());
+    gFoxTxBusy = false;
+    return true;
+}
+
+static void FOX_Transmit(void)
+{
+    if (FOX_Send(gFox.message, gFox.callsign, 1200 / gFox.wpm))
+        FOX_Arm(FOX_NextInterval());
+    else
+        FOX_Arm(10);                        // TX refused (busy, battery, TX lock): retry soon
+}
+
+// DTMF remote: send an arbitrary string with the beacon's own timing.
+bool FOX_RemoteTransmit(const char *text)
+{
+    return FOX_Send(text, NULL, 1200 / gFox.wpm);
+}
+
+bool FOX_TxInProgress(void)
+{
+    return gFoxTxBusy;
 }
 
 void FOX_Poll(void)

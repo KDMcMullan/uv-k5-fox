@@ -20,6 +20,9 @@
     #include "ARMCM0.h"
 #endif
 #include "app/dtmf.h"
+#ifdef ENABLE_FEAT_F4HWN
+    #include "app/dtmf_remote.h"
+#endif
 #include "app/generic.h"
 #include "app/menu.h"
 #include "app/scanner.h"
@@ -464,6 +467,9 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
         #endif
 #endif
 
+#ifdef ENABLE_FEAT_F4HWN
+        case MENU_FADMIN:   *pMin = 0;                *pMax = 1;                break;
+#endif
 #ifdef ENABLE_FOX
         case MENU_FOX:      *pMin = 0;                *pMax = 1;                break;
         case MENU_FOX_TIME: *pMin = FOX_INTERVAL_MIN; *pMax = FOX_INTERVAL_MAX; break;
@@ -498,6 +504,11 @@ void MENU_AcceptSetting(void)
         default:
             return;
 
+#ifdef ENABLE_FEAT_F4HWN
+        case MENU_FADMIN:   gSetting_fadmin = (gSubMenuSelection != 0);
+                            SETTINGS_SaveSettings();
+                            return;
+#endif
 #ifdef ENABLE_FOX
         case MENU_FOX:      FOX_SetEnabled(gSubMenuSelection != 0);     FOX_SaveSettings(); return;
         case MENU_FOX_TIME: gFox.interval = gSubMenuSelection;          FOX_SaveSettings(); return;
@@ -1049,6 +1060,9 @@ void MENU_ShowCurrentSetting(void)
 {
     switch (UI_MENU_GetCurrentMenuId())
     {
+#ifdef ENABLE_FEAT_F4HWN
+        case MENU_FADMIN:   gSubMenuSelection = gSetting_fadmin; break;
+#endif
 #ifdef ENABLE_FOX
         case MENU_FOX:      gSubMenuSelection = gFox.enabled; break;
         case MENU_FOX_TIME: gSubMenuSelection = gFox.interval; break;

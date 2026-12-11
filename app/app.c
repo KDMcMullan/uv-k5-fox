@@ -27,6 +27,10 @@
 #include "app/app.h"
 #include "app/chFrScanner.h"
 #include "app/dtmf.h"
+#ifdef ENABLE_FEAT_F4HWN
+    #include "app/dtmf_remote.h"
+    #include "app/fox.h"
+#endif
 #ifdef ENABLE_FLASHLIGHT
     #include "app/flashlight.h"
 #endif
@@ -713,6 +717,12 @@ static void CheckRadioInterrupts(void)
                         gUpdateDisplay        = true;
                     }
 
+#ifdef ENABLE_FEAT_F4HWN
+                    // The remote control sees every character, whatever the
+                    // stock DTMF settings are: a licence shutdown must not
+                    // depend on D-DCD being switched on.
+                    DTMF_REMOTE_Feed(c);
+#endif
 #ifdef ENABLE_DTMF_CALLING
                     if (gRxVfo->DTMF_DECODING_ENABLE || gSetting_KILLED) {
                         if (gDTMF_RX_index >= sizeof(gDTMF_RX) - 1) { // make room
@@ -1382,7 +1392,14 @@ void APP_TimeSlice10ms(void)
         CheckRadioInterrupts();
 
 #ifdef ENABLE_FOX
-    FOX_Poll();
+    // A remote "send now" comes first and suppresses the beacon for this slice,
+    // so the two can never key the transmitter at the same time.
+    if (DTMF_REMOTE_TakeTransmitRequest()) {
+        FOX_RemoteTransmit(gFox.message);
+    }
+    else {
+        FOX_Poll();
+    }
 #endif
 
     if (gCurrentFunction == FUNCTION_TRANSMIT)
