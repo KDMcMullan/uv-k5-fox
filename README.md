@@ -26,6 +26,8 @@ Anyway, have fun.
 
 F4HWN thanked thier sponsors at this point. I'm also grateful to them, as they facilitated Armel's firm foundation for my tweaks. I'd gratefully  accept contribution [towards a mug of coffee!](https://paypal.me/kdmcm).
 
+[Download Count](https://img.shields.io/github/downloads/KDMcMullan/uv-k5-fox/4.4.1/f4hwn.packed.bin)
+
 ## Table of Contents
 
 * [My Features](#main-features)
