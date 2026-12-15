@@ -1,4 +1,4 @@
-# Open re-implementation of the F4HWN firmware which was a re-implementation of the Quansheng UV-K5/K6/5R v2.1.27 firmware
+# Re-work of F4HWN firmware for Version 1 Quansheng UV-5R and Compatibles: Now Incorporates FoxHunt Mode
 
 This repository is a fork of [F4HWN's excellent firmware](https://github.com/armel/uv-k5-firmware-custom). That, in turn was a fork of [egzumer's most excellent firmware](https://github.com/egzumer/uv-k5-firmware-custom), which was a merge of [OneOfEleven custom firmware](https://github.com/OneOfEleven/uv-k5-firmware-custom) with [fagci spectrum analizer](https://github.com/fagci/uv-k5-firmware-fagci-mod/tree/refactor). I assume these were both most excellent, although I've not been doing this long enough to have used either! 
 
