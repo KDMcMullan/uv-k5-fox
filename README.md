@@ -1,17 +1,15 @@
-# Stats
+# Open re-implementation of the F4HWN firmware which was a re-implementation of the Quansheng UV-K5/K6/5R v2.1.27 firmware
 
-![Alt](https://repobeats.axiom.co/api/embed/947813147857755cef60a960d13734044b3b2c22.svg "Repobeats analytics image")
+This repository is a fork of [F4HWN's excellent firmware](https://github.com/armel/uv-k5-firmware-custom). That, in turn was a fork of [egzumer's most excellent firmware](https://github.com/egzumer/uv-k5-firmware-custom), which was a merge of [OneOfEleven custom firmware](https://github.com/OneOfEleven/uv-k5-firmware-custom) with [fagci spectrum analizer](https://github.com/fagci/uv-k5-firmware-fagci-mod/tree/refactor). I assume these were both most excellent, although I've not been doing this long enough to have used either! 
 
-# Open re-implementation of the Quansheng UV-K5/K6/5R v2.1.27 firmware
+All is a cloned and customized version of DualTachyon's open firmware found [here](https://github.com/DualTachyon/uv-k5-firmware) As I understand it, he's the granddaddy of them all, so was likely most excellent, too.
 
-This repository is a fork of [Egzumer custom firmware](https://github.com/egzumer/uv-k5-firmware-custom), who was a merge of [OneOfEleven custom firmware](https://github.com/OneOfEleven/uv-k5-firmware-custom) with [fagci spectrum analizer](https://github.com/fagci/uv-k5-firmware-fagci-mod/tree/refactor) plus my few changes.
-
-All is a cloned and customized version of DualTachyon's open firmware found [here](https://github.com/DualTachyon/uv-k5-firmware) ... a cool achievement !
+Since I have a few of these units knocking around, and they don't run F4HWN's Fusion firmware build, I thought I should repurpose them. I have retained most of the F4FWN features, but added a Fox Hunt mode. [The documentation is here.](https://github.com/KDMcMullan/uv-k5-fox/blob/main/FOX_MODE.md)
 
 > [!NOTE]
-> EN - About Chirp, as many others firmwares, you need to use a dedicated driver available on [this repository](https://github.com/armel/uv-k5-chirp-driver). 
->
-> _FR - A propos de Chirp, comme beaucoup d'autres firmwares, vous devez utiliser un pilote dédié disponible sur [ce dépôt](https://github.com/armel/uv-k5-chirp-driver)._
+> EN - About Chirp, as with many others firmware builds, you need to use a dedicated driver. There is one available [here for F4HWN 4.3](https://github.com/armel/uv-k5-chirp-driver) which was my baseline, and it SHOULD work, but I haven't tested it. There is also a driver specifically for the FoxHunt Version here in the repository, which allows setting the foxhunt message, and parameters, but it is also untested (as at 14th Dec 2026). 
+
+> _FR - A propos de Chirp, comme beaucoup d'autres firmwares, il est nécessaire d'utiliser un pilote dédié. Un pilote est disponible [ici pour la F4HWN version 4.3](https://github.com/armel/uv-k5-chirp-driver); il a servi de baseline de mes travaux et _DEVRAIT_ fonctionner, bien que je n'aie pas testé personnellement. Il existe également, dans ce dépôt, un pilote spécifique à la version FoxHunt qui permet de configurer le message en Code Mose, et les paramètres associés à cette fonction. Toutefois, celui-ci n'a pas non plus été testé (au 14 Décembre 2026)._
 
 > [!WARNING]
 > EN - THIS FIRMWARE HAS NO REAL BRAIN. PLEASE USE YOUR OWN. Use this firmware at your own risk (entirely). There is absolutely no guarantee that it will work in any way shape or form on your radio(s), it may even brick your radio(s), in which case, you'd need to buy another radio.
@@ -26,7 +24,7 @@ Anyway, have fun.
 
 # Donations
 
-Special thanks to Jean-Cyrille F6IWW (2 times), Fabrice 14RC123, David F4BPP, Olivier 14RC206, Frédéric F4ESO, Stéphane F5LGW, Jorge Ornelas (4 times), Laurent F4AXK, Christophe Morel, Clayton W0LED, Pierre Antoine F6FWB, Jean-Claude 14FRS3306, Thierry F4GVO, Eric F1NOU, PricelessToolkit, Ady M6NYJ, Tom McGovern (4 times), Joseph Roth, Pierre-Yves Colin, Frank DJ7FG, Marcel Testaz, Brian Frobisher, Yannick F4JFO, Paolo Bussola, Dirk DL8DF, Levente Szőke (2 times), Bernard-Michel Herrera, Jérôme Saintespes, Paul Davies, RS (3 times), Johan F4WAT, Robert Wörle, Rafael Sundorf, Paul Harker, Peter Fintl, Pascal F4ICR (2 times), Mike DL2MF, Eric KI1C (2 times), Phil G0ELM, Jérôme Lambert, Meinhard Frank Günther, Eliot Vedel, Alfonso EA7KDF, Jean-François F1EVM, Robert DC1RDB, Ian KE2CHJ, Daryl VK3AWA, Roberto Brunelli, Robert Boardman, Stephen Oliver, Nicolas F4INE and William Bruno for their [donations](https://www.paypal.com/paypalme/F4HWN). That’s so kind of them. Thanks so much 🙏🏻
+F4HWN thanked thier sponsors at this point. I'm also grateful to them, as they facilitated Armel's firm foundation for my tweaks. I'd gratefully  accept contribution [towards a mug of coffee!](https://paypal.me/kdmcm).
 
 ## Table of Contents
 
