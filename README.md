@@ -2,7 +2,7 @@
 
 This repository is a fork of [F4HWN's excellent firmware](https://github.com/armel/uv-k5-firmware-custom). That, in turn was a fork of [egzumer's most excellent firmware](https://github.com/egzumer/uv-k5-firmware-custom), which was a merge of [OneOfEleven custom firmware](https://github.com/OneOfEleven/uv-k5-firmware-custom) with [fagci spectrum analizer](https://github.com/fagci/uv-k5-firmware-fagci-mod/tree/refactor). I assume these were both most excellent, although I've not been doing this long enough to have used either! 
 
-All is a cloned and customized version of DualTachyon's open firmware found [here](https://github.com/DualTachyon/uv-k5-firmware) As I understand it, he's the granddaddy of them all, so was likely most excellent, too.
+All is a cloned and customized version of DualTachyon's open firmware found [here](https://github.com/DualTachyon/uv-k5-firmware) As I understand it, it's the granddaddy of them all, so was likely most excellent, too.
 
 Since I have a few of these units knocking around, and they don't run F4HWN's Fusion firmware build, I thought I should repurpose them. I have retained most of the F4FWN features, but added a Fox Hunt mode. [The documentation is here.](https://github.com/KDMcMullan/uv-k5-fox/blob/main/FOX_MODE.md)
 
