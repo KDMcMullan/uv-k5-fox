@@ -22,6 +22,9 @@
 #ifdef ENABLE_FOX
     #include "../app/fox.h"
 #endif
+#ifdef ENABLE_WATCH
+    #include "../app/watch.h"
+#endif
 #include "../bitmaps.h"
 #include "../board.h"
 #include "../dcs.h"
@@ -139,6 +142,10 @@ const t_menu_item MenuList[] =
     {"BatVol",      MENU_VOL           }, // was "VOL"
 #endif
     {"RxMode",      MENU_TDR           },
+#ifdef ENABLE_WATCH
+    {"Qwatch",      MENU_FWATCH        },
+    {"Qset",        MENU_QSET          },
+#endif
     {"Sql",         MENU_SQL           },
 #ifdef ENABLE_FEAT_F4HWN
     {"SetPwr",      MENU_SET_PWR       },
@@ -1085,6 +1092,29 @@ void UI_DisplayMenu(void)
         case MENU_FADMIN:
             strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection ? 1 : 0]);
             break;
+#endif
+#ifdef ENABLE_WATCH
+        case MENU_FWATCH:
+            // Qwatch is the on/off switch only: the four slots are set up in
+            // Qset, so this item is a plain OFF/ON choice at every depth.
+            strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection ? 1 : 0]);
+            break;
+
+        case MENU_QSET:
+        {   // one line per slot, the slot being changed marked with '>'
+            const int slot = MENU_WatchSlotIdx();
+
+            for (unsigned int s = 0; s < WATCH_MAX; s++)
+            {
+                char line[24];
+
+                sprintf(line, "%s%d:%03u", (s == (unsigned int)slot) ? ">" : " ",
+                        1 + s, WATCH_SlotNumber((uint8_t)s));
+                UI_PrintString(line, menu_item_x1, menu_item_x2, s * 2, 8);
+            }
+            already_printed = true;
+            break;
+        }
 #endif
         case MENU_F_LOCK:
 #ifdef ENABLE_FEAT_F4HWN

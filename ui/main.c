@@ -1520,7 +1520,7 @@ void UI_DisplayMain(void)
     {   // fox countdown replaces the bottom line
         memset(gFrameBuffer[6], 0, LCD_WIDTH);
         sprintf(String, "FOX NEXT TX %us", FOX_SecondsToGo());
-        UI_PrintStringSmallBold(String, 0, LCD_WIDTH - 1, 6);
+        UI_PrintStringSmallNormal(String, 0, LCD_WIDTH - 1, 6);
     }
 #endif
 
