@@ -25,6 +25,12 @@
 #ifdef ENABLE_FOX
     #include "app/fox.h"
 #endif
+#ifdef ENABLE_WATCH
+    #include "app/watch.h"
+#endif
+#ifdef ENABLE_FEAT_F4HWN
+    #include "app/dtmf_remote.h"
+#endif
 #include "audio.h"
 #include "board.h"
 #include "misc.h"
@@ -185,6 +191,14 @@ void Main(void)
 
 #ifdef ENABLE_FOX
     FOX_Init();
+#endif
+#ifdef ENABLE_FEAT_F4HWN
+    DTMF_REMOTE_Init();
+#endif
+
+#ifdef ENABLE_WATCH
+    WATCH_Init();
+    gEeprom.WATCH_ENABLED = (gWatch.enabled != 0);
 #endif
 
     // count the number of menu items

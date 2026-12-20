@@ -74,7 +74,12 @@ void SETTINGS_InitEEPROM(void)
     gEeprom.CHANNEL_DISPLAY_MODE  = (Data[1] < 4) ? Data[1] : MDF_FREQUENCY;    // 4 instead of 3 - extra display mode
     gEeprom.CROSS_BAND_RX_TX      = (Data[2] < 3) ? Data[2] : CROSS_BAND_OFF;
     gEeprom.BATTERY_SAVE          = (Data[3] < 6) ? Data[3] : 4;
-    gEeprom.DUAL_WATCH            = (Data[4] < 3) ? Data[4] : DUAL_WATCH_CHAN_A;
+    gEeprom.DUAL_WATCH            = ((Data[4] & 0x7F) < 3) ? (Data[4] & 0x7F) : DUAL_WATCH_CHAN_A;
+    #ifdef ENABLE_WATCH
+        // Bit 7 of the dual watch byte.  The stock values are 0..2, so the
+        // top bit is free and an existing radio simply reads as "off".
+        gEeprom.WATCH_ENABLED = ((Data[4] & 0x80) != 0);
+    #endif
     gEeprom.BACKLIGHT_TIME        = (Data[5] < 62) ? Data[5] : 12;
     #ifdef ENABLE_FEAT_F4HWN_NARROWER
         gEeprom.TAIL_TONE_ELIMINATION = Data[6] & 0x01;
@@ -637,12 +642,21 @@ void SETTINGS_SaveSettings(void)
     State[2] = gEeprom.CROSS_BAND_RX_TX;
     State[3] = gEeprom.BATTERY_SAVE;
     State[4] = gEeprom.DUAL_WATCH;
+    #ifdef ENABLE_WATCH
+        if (gEeprom.WATCH_ENABLED)
+            State[4] |= 0x80;
+    #endif
 
     #ifdef ENABLE_FEAT_F4HWN
         if(!gSaveRxMode)
         {
             State[2] = gCB;
             State[4] = gDW;
+            #ifdef ENABLE_WATCH
+                // bit 7 is the watch list, which is not part of RxMode
+                if (gEeprom.WATCH_ENABLED)
+                    State[4] |= 0x80;
+            #endif
         }
         if(gBackLight)
         {
@@ -987,6 +1001,10 @@ void SETTINGS_WriteBuildOptions(void)
 #endif
     
 State[0] = 0
+#ifdef ENABLE_FEAT_F4HWN
+    // bit 4 of byte 0 is fAdmin, not a build option: keep what is there
+    | (State[0] & 0x10)
+#endif
 #ifdef ENABLE_FMRADIO
     | (1 << 0)
 #endif

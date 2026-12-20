@@ -19,7 +19,7 @@ ENABLE_FLASHLIGHT               ?= 1
 # ---- CUSTOM MODS ----
 ENABLE_SPECTRUM                 ?= 0
 ENABLE_BIG_FREQ                 ?= 1
-ENABLE_SMALL_BOLD               ?= 1
+ENABLE_SMALL_BOLD               ?= 0
 ENABLE_CUSTOM_MENU_LAYOUT       ?= 1
 ENABLE_KEEP_MEM_NAME            ?= 1
 ENABLE_WIDE_RX                  ?= 1
@@ -47,6 +47,7 @@ ENABLE_SCAN_RANGES              ?= 1
 ENABLE_REGA                     ?= 0
 ENABLE_FOX                      ?= 1
 ENABLE_DTMF_REMOTE              ?= 1
+ENABLE_WATCH                    ?= 1
 # Thank you @reppad
 ENABLE_EXTRA_UART_CMD           ?= 0
 
@@ -160,6 +161,9 @@ endif
 ifeq ($(ENABLE_DTMF_REMOTE),1)
 	OBJS += app/dtmf_remote.o
 endif
+ifeq ($(ENABLE_WATCH),1)
+	OBJS += app/watch.o
+endif
 ifeq ($(ENABLE_FLASHLIGHT),1)
 	OBJS += app/flashlight.o
 endif
@@ -255,7 +259,7 @@ ifeq ($(ENABLE_FEAT_F4HWN),1)
 	VERSION_STRING_1 ?= v0.22
 
 	AUTHOR_STRING_2 ?= F4HWN
-	VERSION_STRING_2 ?= v4.4.1
+	VERSION_STRING_2 ?= v4.4.3
 
 	EDITION_STRING ?= Custom
 
@@ -442,6 +446,9 @@ ifeq ($(ENABLE_FOX),1)
 endif
 ifeq ($(ENABLE_DTMF_REMOTE),1)
 	CFLAGS  += -DENABLE_DTMF_REMOTE
+endif
+ifeq ($(ENABLE_WATCH),1)
+	CFLAGS  += -DENABLE_WATCH
 endif
 ifeq ($(ENABLE_AGC_SHOW_DATA),1)
 	CFLAGS  += -DENABLE_AGC_SHOW_DATA
