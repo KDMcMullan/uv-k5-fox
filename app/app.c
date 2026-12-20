@@ -31,6 +31,9 @@
     #include "app/dtmf_remote.h"
     #include "app/fox.h"
 #endif
+#ifdef ENABLE_WATCH
+    #include "app/watch.h"
+#endif
 #ifdef ENABLE_FLASHLIGHT
     #include "app/flashlight.h"
 #endif
@@ -622,8 +625,64 @@ uint32_t APP_SetFrequencyByStep(VFO_Info_t *pInfo, int8_t direction)
     }
 #endif
 
+#ifdef ENABLE_WATCH
+// Step the watch list: the next slot's channel goes into the VFO that is not
+// transmitting, then that VFO is set up and the receiver moved onto it.  This
+// is the same job DualwatchAlternate does for two VFOs, done for a list of
+// channels instead of the two VFO slots.
+static void WatchAlternate(void)
+{
+    const uint8_t vfo = gEeprom.TX_VFO ? 0 : 1;     // the VFO not used for TX
+    uint8_t slot      = gWatchSlot;
+
+    // Find a slot whose channel the radio can actually tune to.  Two passes
+    // are enough: if nothing is valid, leave the radio alone.
+    for (uint8_t tries = 0; tries < WATCH_MAX * 2; tries++) {
+        slot = WATCH_NextSlot(slot);
+
+        const uint8_t channel = WATCH_SlotChannel(slot);
+
+        if (channel == WATCH_CHAN_NONE || !IS_VALID_CHANNEL(channel))
+            continue;
+
+        if (channel != gEeprom.ScreenChannel[vfo]) {
+            gEeprom.ScreenChannel[vfo] = channel;
+            if (IS_FREQ_CHANNEL(channel))
+                gEeprom.FreqChannel[vfo] = channel;
+            if (IS_MR_CHANNEL(channel))
+                gEeprom.MrChannel[vfo] = channel;
+
+            RADIO_ConfigureChannel(vfo, VFO_CONFIGURE_RELOAD);
+        }
+
+        gWatchSlot        = slot;
+        gEeprom.RX_VFO    = vfo;
+        gRxVfo            = &gEeprom.VfoInfo[vfo];
+
+        if (!gDualWatchActive) {
+            gDualWatchActive = true;
+            gUpdateStatus    = true;
+        }
+
+        RADIO_SetupRegisters(false);
+
+        gDualWatchCountdown_10ms = dual_watch_count_toggle_10ms;
+
+        return;
+    }
+}
+#endif
+
 static void DualwatchAlternate(void)
 {
+#ifdef ENABLE_WATCH
+    if (WATCH_IsActive()) {     // false while fox mode is on: see WATCH_IsActive
+        WatchAlternate();
+        return;
+    }
+#endif
+
+
     #ifdef ENABLE_NOAA
         if (gIsNoaaMode)
         {
@@ -1055,7 +1114,7 @@ void APP_Update(void)
         && gDTMF_CallState == DTMF_CALL_STATE_NONE
 #endif
     ) {
-        DualwatchAlternate();    // toggle between the two VFO's
+        DualwatchAlternate();    // toggle between the two VFO's, or step the watch list
 
         if (gRxVfoIsActive && gScreenToDisplay == DISPLAY_MAIN) {
             GUI_SelectNextDisplay(DISPLAY_MAIN);

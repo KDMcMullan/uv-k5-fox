@@ -23,6 +23,10 @@
 #include "ui/ui.h"
 #include "ui/menu.h"
 #include "ui/helper.h"
+#ifdef ENABLE_WATCH
+    #include "app/watch.h"
+    #include "settings.h"
+#endif
 
 FOX_Config_t      gFox;
 volatile uint32_t gFoxTick;
@@ -143,6 +147,19 @@ void FOX_SetEnabled(bool on)
 {
     gFox.enabled = on;
     FOX_Arm(FOX_INTERVAL_MIN);      // first ID 5 s after switching on
+
+#ifdef ENABLE_WATCH
+    // The beacon must go out on VFO A, and the watch list would keep moving
+    // the receiver to another channel, so the list is suspended while fox
+    // mode is on (WATCH_IsActive returns false).  Switching fox off again
+    // puts the list back exactly as it was.
+    if (gWatch.enabled) {
+        // the radio returns to the TX VFO when the list is suspended, and
+        // re-reads the list when fox mode is switched off again
+        gFlagReconfigureVfos = true;
+        gUpdateStatus        = true;
+    }
+#endif
 }
 
 uint16_t FOX_SecondsToGo(void)

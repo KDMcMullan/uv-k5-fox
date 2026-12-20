@@ -47,6 +47,9 @@
 #ifdef ENABLE_FOX
     #include "app/fox.h"
 #endif
+#ifdef ENABLE_WATCH
+    #include "app/watch.h"
+#endif
 
 // ChName and the fox text items share the stock F4HWN channel name editor
 static bool MENU_IsTextItem(void)
@@ -470,6 +473,13 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
 #ifdef ENABLE_FEAT_F4HWN
         case MENU_FADMIN:   *pMin = 0;                *pMax = 1;                break;
 #endif
+#ifdef ENABLE_WATCH
+        // Qwatch is a plain OFF/ON choice, so the stock code can step it.
+        case MENU_FWATCH:   *pMin = 0;                *pMax = 1;                break;
+        // Qset has no stepper: it is four channel numbers in turn, driven by
+        // its own key handlers, so it is not a numeric item.
+        case MENU_QSET:     return -1;
+#endif
 #ifdef ENABLE_FOX
         case MENU_FOX:      *pMin = 0;                *pMax = 1;                break;
         case MENU_FOX_TIME: *pMin = FOX_INTERVAL_MIN; *pMax = FOX_INTERVAL_MAX; break;
@@ -485,6 +495,60 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
 
     return 0;
 }
+
+#ifdef ENABLE_WATCH
+// The fWatch item shows one thing at a time: with the item not in a sub menu
+// the cursor is on the ON/OFF selection; inside the sub menu it is on the four
+// slots in turn, and MENU on a slot enters the channel number to store there.
+static bool    gWatchSlots;                     // sub menu cursor is on a slot
+static uint8_t gWatchSlotIdx;                   // which slot
+static bool    gWatchSlotEdit;                  // slot is taking a channel number
+
+int MENU_WatchSlotIdx(void)
+{
+    return (int)gWatchSlotIdx;
+}
+
+// Take the number in the input box as the slot's channel, if it is one.
+static void WATCH_SlotCommit(void)
+{
+    uint16_t value = 0;
+
+    for (uint8_t i = 0; i < gInputBoxIndex && i < 3; i++)
+        value = (value * 10) + gInputBox[i];
+
+    gInputBoxIndex = 0;
+
+    if (value == 0 || !IS_VALID_CHANNEL(value - 1))
+    {
+        gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
+        return;
+    }
+
+    WATCH_SetSlot(gWatchSlotIdx, (uint8_t)(value - 1));
+    WATCH_SaveSettings();
+}
+
+// Where the sub menu is: slot index, editing or not.
+static void WATCH_SubMenuSet(const uint8_t slot, const bool edit)
+{
+    gWatchSlotIdx   = slot;
+    gWatchSlots     = true;
+    gWatchSlotEdit  = edit;
+    gInputBoxIndex  = 0;
+
+    if (edit) {
+        const uint8_t number = WATCH_SlotNumber(slot);
+
+        if (number != 0) {
+            gInputBox[0] = number / 100;
+            gInputBox[1] = (number / 10) % 10;
+            gInputBox[2] = number % 10;
+            gInputBoxIndex = 3;
+        }
+    }
+}
+#endif
 
 void MENU_AcceptSetting(void)
 {
@@ -507,6 +571,25 @@ void MENU_AcceptSetting(void)
 #ifdef ENABLE_FEAT_F4HWN
         case MENU_FADMIN:   gSetting_fadmin = (gSubMenuSelection != 0);
                             SETTINGS_SaveSettings();
+                            return;
+#endif
+#ifdef ENABLE_WATCH
+        case MENU_FWATCH:   WATCH_SetEnabled(gSubMenuSelection != 0);
+                            WATCH_SaveSettings();
+                            gEeprom.WATCH_ENABLED = gWatch.enabled ? 1 : 0;
+                            // The list is only stepped while dual watch is on, so
+                            // switching the list on also switches dual watch on.
+                            // Switching the list off leaves RxMode as the user set
+                            // it: they can still use the two VFOs.
+                            if (gWatch.enabled && gEeprom.DUAL_WATCH == DUAL_WATCH_OFF) {
+                                gEeprom.DUAL_WATCH = gEeprom.TX_VFO + 1;
+                                gDW         = gEeprom.DUAL_WATCH;
+                                gSaveRxMode = true;
+                            }
+                            gFlagReconfigureVfos = true;
+                            gUpdateStatus        = true;
+                            return;
+        case MENU_QSET:     WATCH_SaveSettings();
                             return;
 #endif
 #ifdef ENABLE_FOX
@@ -1062,6 +1145,17 @@ void MENU_ShowCurrentSetting(void)
     {
 #ifdef ENABLE_FEAT_F4HWN
         case MENU_FADMIN:   gSubMenuSelection = gSetting_fadmin; break;
+#endif
+#ifdef ENABLE_WATCH
+        case MENU_FWATCH:   gSubMenuSelection = gWatch.enabled ? 1 : 0; break;
+        case MENU_QSET:
+            // Only says what the display shows; the sub menu position is set
+            // by the key handler, so this can be called any number of times.
+            if (gIsInSubMenu && gWatchSlots)
+                gSubMenuSelection = WATCH_SlotNumber(gWatchSlotIdx);
+            else
+                gSubMenuSelection = 0;
+            break;
 #endif
 #ifdef ENABLE_FOX
         case MENU_FOX:      gSubMenuSelection = gFox.enabled; break;
@@ -1685,6 +1779,8 @@ static void MENU_Key_EXIT(bool bKeyPressed, bool bKeyHeld)
 
         if (gIsInSubMenu)
         {
+#ifdef ENABLE_WATCH
+#endif
             if (gInputBoxIndex == 0 || UI_MENU_GetCurrentMenuId() != MENU_OFFSET)
             {
                 gAskForConfirmation = 0;
@@ -1729,6 +1825,113 @@ static void MENU_Key_EXIT(bool bKeyPressed, bool bKeyHeld)
 
     gPttWasReleased = true;
 }
+
+#ifdef ENABLE_WATCH
+// Every key the fWatch item uses, handled here rather than by the stock
+// numeric/stepper code: the item is an ON/OFF choice followed by four channel
+// numbers, so it does not behave like either kind of menu item.
+static bool MENU_Key_Watch(const KEY_Code_t Key, const bool bKeyPressed, const bool bKeyHeld)
+{
+    // Qwatch is an ordinary OFF/ON item and is left to the stock handlers.
+    // Only Qset, the four channel numbers, is handled here.
+    if (UI_MENU_GetCurrentMenuId() != MENU_QSET)
+        return false;
+
+    if (bKeyHeld || !bKeyPressed)
+        return true;
+
+    gBeepToPlay           = BEEP_1KHZ_60MS_OPTIONAL;
+    gRequestDisplayScreen = DISPLAY_MENU;
+
+    if (Key == KEY_EXIT)
+    {   // the stock EXIT handler knows nothing of the slot list, so it is done
+        // here: out of the number, then out of the slots, then out of the item
+        if (gIsInSubMenu && gWatchSlotEdit)
+        {   // abandon the number being typed: the list comes back
+            gWatchSlotEdit = false;
+            WATCH_SubMenuSet(gWatchSlotIdx, false);
+        }
+        else if (gIsInSubMenu)
+        {   // leaving the item: keep the slot numbers, then leave the sub menu
+            WATCH_SaveSettings();
+            gWatchSlots = false;
+
+            gIsInSubMenu        = false;
+            gInputBoxIndex      = 0;
+            gAskForConfirmation = 0;
+            gFlagRefreshSetting = true;
+        }
+        else
+        {   // not inside the item: let the stock handler leave the menu
+            return false;
+        }
+        gSubMenuSelection = 0;
+        return true;
+    }
+
+    switch (Key)
+    {
+        case KEY_MENU:
+            if (!gIsInSubMenu)
+            {   // open the item: the slot list, cursor on slot 1
+                gIsInSubMenu        = true;
+                gAskForConfirmation = 0;
+                gWatchSlotEdit      = false;
+                gInputBoxIndex      = 0;
+                WATCH_SubMenuSet(0, false);
+            }
+            else if (gWatchSlotEdit)
+            {   // MENU on a slot: the number is taken and the list comes back
+                WATCH_SlotCommit();
+                WATCH_SubMenuSet(gWatchSlotIdx, false);
+            }
+            else if (!gWatchSlots)
+                WATCH_SubMenuSet(0, false);     // ON/OFF chosen: on to slot 1
+            else
+                WATCH_SubMenuSet(gWatchSlotIdx, true);   // type this slot's channel
+            break;
+
+        case KEY_UP:
+        case KEY_DOWN:
+        {
+            const int8_t direction = (Key == KEY_UP) ? -1 : 1;
+
+            if (!gIsInSubMenu)
+                return false;                   // let the menu cursor move
+
+            if (gWatchSlotEdit)
+            {   // step the number being typed
+                uint8_t number = WATCH_SlotNumber(gWatchSlotIdx) + direction;
+
+                if (number < 1) number = LAST_CHANNEL;
+                if (number > LAST_CHANNEL) number = 1;
+
+                WATCH_SetSlot(gWatchSlotIdx, (uint8_t)(number - 1));
+                WATCH_SubMenuSet(gWatchSlotIdx, true);
+            }
+            else
+                WATCH_SubMenuSet((uint8_t)((gWatchSlotIdx + WATCH_MAX + direction) % WATCH_MAX), false);
+            break;
+        }
+
+        default:
+            if (gIsInSubMenu && gWatchSlotEdit && Key <= KEY_9 && gInputBoxIndex < 3)
+            {
+                if (gInputBoxIndex == 0)
+                    memset(gInputBox, 10, sizeof(gInputBox));
+
+                gInputBox[gInputBoxIndex++] = (char)(Key - KEY_0);
+            }
+            break;
+    }
+
+    gSubMenuSelection = (gIsInSubMenu && gWatchSlots)
+                            ? WATCH_SlotNumber(gWatchSlotIdx)
+                            : 0;
+
+    return true;
+}
+#endif
 
 static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
 {
@@ -2041,6 +2244,11 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
 
 void MENU_ProcessKeys(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 {
+#ifdef ENABLE_WATCH
+    if (MENU_Key_Watch(Key, bKeyPressed, bKeyHeld))
+        return;
+#endif
+
     switch (Key)
     {
         case KEY_0:
